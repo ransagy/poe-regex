@@ -18,6 +18,41 @@ const FALLBACK_SHELL = [
 
 let cacheName = `${CACHE_PREFIX}dev`;
 
+// A followed redirect has `redirected: true`; returning that response to a
+// navigation request fails with "a redirected response was used for a request
+// whose redirect mode is not follow". Cloudflare Pages redirects
+// /index.html -> /, so rebuild redirected shell responses before caching them.
+async function cacheClean(response) {
+  if (!response || !response.redirected) return response;
+  const body = await response.arrayBuffer();
+  const headers = new Headers(response.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+let emergencyClaim = false;
+
+async function hasRedirectedShellCache() {
+  try {
+    const keys = await caches.keys();
+    for (const key of keys) {
+      if (key === cacheName || !key.startsWith(CACHE_PREFIX)) continue;
+      const cache = await caches.open(key);
+      const response = await cache.match("/index.html");
+      if (response && response.redirected) return true;
+    }
+  } catch {
+    // If the old cache cannot be inspected, leave the normal waiting flow.
+  }
+  return false;
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     let version = "dev";
@@ -54,11 +89,18 @@ self.addEventListener("install", (event) => {
         const response = url.startsWith("/_framework/")
           ? await fetch(url)
           : await fetch(url, { cache: "reload" });
-        if (response.ok) await cache.put(url, response);
+        if (response.ok) await cache.put(url, await cacheClean(response));
       } catch {
         // Keep installing even if one optional shell file is unavailable.
       }
     }));
+    // Emergency hotfix: a previous worker cached a redirected index response
+    // and can leave affected tabs on an ERR_FAILED page. Only that repair
+    // activates immediately; normal future updates keep the waiting prompt.
+    if (await hasRedirectedShellCache()) {
+      emergencyClaim = true;
+      await self.skipWaiting();
+    }
     // Wait here. The page shows an update prompt; it only sends SKIP_WAITING
     // after the user accepts (or the automatic idle path fires). Existing
     // tabs keep their old worker and cache until they reload on purpose.
@@ -79,8 +121,10 @@ self.addEventListener("activate", (event) => {
         .filter((key) => key.startsWith(CACHE_PREFIX) && key !== cacheName)
         .map((key) => caches.delete(key)),
     );
-    // Do not claim existing clients. A reload after activation picks up the
-    // new worker; other tabs stay on their old worker until they reload.
+    // Emergency hotfix: claim existing clients so a tab stuck on the broken
+    // redirected shell can recover on its next navigation. Normal releases
+    // return to the waiting-worker flow after this recovery build.
+    if (emergencyClaim) await self.clients.claim();
   })());
 });
 
@@ -105,11 +149,12 @@ self.addEventListener("fetch", (event) => {
       // Serve the active build's shell. Fetching the network first would let
       // the new deployment's index.html run against this worker's old cached
       // assets. The update prompt controls when a tab moves to the new build.
-      const cached = await caches.match("/index.html");
-      if (cached) return cached;
+      const cached = (await caches.match("/")) ||
+        (await caches.match("/index.html"));
+      if (cached) return await cacheClean(cached);
       try {
         const response = await fetch(request);
-        if (response.ok) return response;
+        if (response.ok) return await cacheClean(response);
       } catch {
         // Fall through to the offline response.
       }
@@ -123,14 +168,15 @@ self.addEventListener("fetch", (event) => {
     // unversioned (fallback) or versioned; either way, the build cache is the
     // source of truth for this worker.
     const cached = await caches.match(request, { ignoreSearch: true });
-    if (cached) return cached;
+    if (cached) return await cacheClean(cached);
     try {
       const response = await fetch(request);
+      const cleaned = await cacheClean(response);
       if (response.ok && response.type === "basic") {
         const cache = await caches.open(cacheName);
-        cache.put(request, response.clone());
+        await cache.put(request, cleaned.clone());
       }
-      return response;
+      return cleaned;
     } catch {
       return new Response("Offline", { status: 503 });
     }

@@ -18,6 +18,15 @@
   var test = window.__poeUpdateTest || {};
   var idleMs = Number(test.idleMs) || 60000;
   var countdownSeconds = Number(test.countdownSeconds) || 5;
+  var checkCooldownMs = Number(test.checkCooldownMs) || 30000;
+  var tabId = Math.random().toString(36).slice(2);
+  var channel = null;
+  try {
+    if ("BroadcastChannel" in window) {
+      channel = new BroadcastChannel("poe-regex-updates");
+    }
+  } catch (e) { /* storage fallback below */ }
+  var broadcastKey = "poe-regex.update-event.v1";
   var state = {
     current: initial,
     latest: initial,
@@ -36,6 +45,58 @@
   var idleTimer = null;
   var autoDue = false;
   var lastActivity = Date.now();
+
+  function broadcast(type, detail) {
+    var message = Object.assign({
+      type: type,
+      tab: tabId,
+      at: Date.now(),
+      latest: state.latest,
+      waiting: state.waiting,
+    }, detail || {});
+    try {
+      if (channel) channel.postMessage(message);
+      else localStorage.setItem(broadcastKey, JSON.stringify(message));
+    } catch (e) { /* cross-tab delivery is best effort */ }
+  }
+
+  function receive(message) {
+    if (!message || message.tab === tabId) return;
+    if (message.type !== "available" && message.type !== "applied") return;
+    if (!message.latest || message.latest === state.current) return;
+
+    // Do not register/check from the receiver: both tabs calling register()
+    // can race and leave a duplicate worker waiting. The shared registration
+    // already points at the same worker; wait for it locally and emit.
+    if (message.type === "applied" || message.waiting) {
+      update({
+        latest: message.latest,
+        waiting: message.type !== "applied" && !!message.waiting,
+        reloadOnly: message.type === "applied",
+        status: "available",
+      });
+      return;
+    }
+    update({ latest: message.latest, status: "downloading" });
+    waitForWaiting(15000).then(function (waiting) {
+      if (waiting) {
+        update({ waiting: true, reloadOnly: false, status: "available" });
+      } else if (activeIs(message.latest)) {
+        update({ waiting: false, reloadOnly: true, status: "available" });
+      } else {
+        update({ waiting: false, reloadOnly: false, status: "idle" });
+      }
+    });
+  }
+
+  if (channel) {
+    channel.onmessage = function (event) { receive(event.data); };
+  } else {
+    window.addEventListener("storage", function (event) {
+      if (event.key !== broadcastKey || !event.newValue) return;
+      try { receive(JSON.parse(event.newValue)); } catch (e) { /* ignore */ }
+    });
+  }
 
   function emit() {
     var copy = JSON.parse(JSON.stringify(state));
@@ -188,7 +249,7 @@
     });
   }
 
-  function check(manual) {
+  function check(manual, notify) {
     if (checking) return checking;
     checking = (async function () {
       update({ status: "checking", error: null });
@@ -223,6 +284,12 @@
               error: !waiting && manual ? "The update is taking longer than expected." : null,
             });
           }
+          if (notify !== false) {
+            broadcast("available", {
+              latest: latest,
+              waiting: !!(registration && registration.waiting),
+            });
+          }
         } else {
           var isWaiting = !!(registration && registration.waiting);
           update({
@@ -230,6 +297,9 @@
             reloadOnly: false,
             status: isWaiting ? "available" : "uptodate",
           });
+          if (isWaiting && notify !== false) {
+            broadcast("available", { latest: latest, waiting: true });
+          }
         }
       } catch (e) {
         if (manual) {
@@ -276,6 +346,7 @@
 
     prepareReload();
     update({ status: "applying", error: null });
+    broadcast("applied", { latest: state.latest });
     reloading = true;
     var reloaded = false;
     var reload = function () {
@@ -309,9 +380,15 @@
     } catch (e) { /* storage may be unavailable */ }
   }
 
+  function checkIfStale() {
+    if (Date.now() - state.checkedAt > checkCooldownMs) check(false);
+  }
+
   function bootCheck() {
     setTimeout(function () { check(false); }, 3000);
-    setInterval(function () { check(false); }, 30 * 60 * 1000);
+    // A visible tab checks every five minutes; focus/visibility checks add
+    // the short-cooldown path for tabs that were in the background.
+    setInterval(checkIfStale, 5 * 60 * 1000);
   }
 
   async function boot() {
@@ -338,12 +415,12 @@
       document.addEventListener(name, noteActivity, { passive: true });
     });
     document.addEventListener("visibilitychange", function () {
-      if (document.visibilityState === "visible" &&
-          Date.now() - state.checkedAt > 5 * 60 * 1000) {
-        check(false);
-      }
+      if (document.visibilityState === "visible") checkIfStale();
       resetIdle();
     });
+    window.addEventListener("focus", checkIfStale);
+    window.addEventListener("pageshow", checkIfStale);
+    window.addEventListener("online", checkIfStale);
   }
 
   window.poeRegexUpdates = {
