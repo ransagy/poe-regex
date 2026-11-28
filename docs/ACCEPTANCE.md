@@ -296,6 +296,17 @@ rerun it on a quiet host before treating it as a regression signal.
   tabs. A non-blocking toast offers Update now/Later, and Options adds Check
   and an Ask/Automatic update setting. Update now skips waiting, reloads once,
   and the new worker deletes the previous cache on activation.
+- Shell responses are cached without a redirect flag. Cloudflare returns a
+  308 for `/index.html`; the worker rebuilds that response before caching or
+  returning it, so navigation never fails with “a redirected response was
+  used for a request whose redirect mode is not follow”. A recovery worker
+  that finds an old redirected index cache activates and claims existing
+  clients so broken tabs recover on the next navigation.
+- Current-build tabs check on focus, pageshow, visibility, online, a 30s
+  cooldown, and a 5-minute visible timer. A BroadcastChannel shares update
+  state across tabs: one tab’s check shows the toast in the others. Applying
+  in one tab reloads only that tab; other tabs keep their old build and show
+  a reload prompt. Dismiss/idle/share-suspension remain per tab.
 - The Options update row keeps the label **Check for updates** until a worker
   is confirmed pending, then shows **An update is ready**. One fixed-width
   button shows **Check**, **Checking…**, **Up to date**, **Retry**, or
@@ -337,10 +348,12 @@ Check the update lifecycle with
 [`tools/pwa-update-check/run.mjs`](../tools/pwa-update-check/run.mjs). It
 serves the published build as A, simulates B by changing `build-info.json`,
 `sw.js`, `precache-manifest.json`, and `index.html`, and runs manual,
-automatic-idle, and shared-link scenarios in fresh browser profiles. It also
-checks the label and button text, the 5-second **Up to date** hold, the
-build-versioned CSS/JS URLs, the post-update reset, and that the update toast
-still has its fixed-position CSS after switching builds:
+automatic-idle, shared-link, focus/pageshow, BroadcastChannel, two-tab, and
+redirected-`/index.html` scenarios in fresh browser profiles. It also checks
+the label and button text, the 5-second **Up to date** hold, the
+build-versioned CSS/JS URLs, the post-update reset, clean (non-redirected)
+shell cache entries, and that the update toast still has its fixed-position
+CSS after switching builds:
 
 ```sh
 node tools/pwa-update-check/run.mjs --root out/web/wwwroot

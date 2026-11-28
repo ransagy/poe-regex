@@ -66,8 +66,14 @@ const mime = {
 };
 
 let override = null;
+let indexRedirect = false;
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  if (indexRedirect && pathname === '/index.html') {
+    res.writeHead(308, { Location: '/' });
+    res.end();
+    return;
+  }
   if (pathname === '/build-info.json') {
     res.writeHead(200, { 'Content-Type': mime['.json'], 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({
@@ -85,7 +91,7 @@ const server = http.createServer((req, res) => {
   if (override && pathname === '/sw.js') {
     body = Buffer.concat([body, Buffer.from(`\n// build: ${override}\n`)]);
   }
-  if (override && pathname === '/index.html') {
+  if (override && (pathname === '/' || pathname === '/index.html')) {
     body = Buffer.from(body.toString('utf8').split(aCommit).join(override));
   }
   if (override && pathname === '/precache-manifest.json') {
@@ -209,7 +215,56 @@ async function withPage(name, options, body) {
       }
       return false;
     };
-    const page = { send, ev, wait };
+    const attach = async (wsUrl) => {
+      const socket = new WebSocket(wsUrl);
+      await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+      let sid = 0;
+      const sp = new Map();
+      socket.onmessage = (event) => {
+        const message = JSON.parse(typeof event.data === 'string' ? event.data : Buffer.from(event.data).toString());
+        if (!message.id || !sp.has(message.id)) return;
+        const entry = sp.get(message.id);
+        sp.delete(message.id);
+        message.error ? entry.reject(new Error(JSON.stringify(message.error))) : entry.resolve(message.result);
+      };
+      const ssend = (method, params = {}) => new Promise((resolve, reject) => {
+        const messageId = ++sid;
+        sp.set(messageId, { resolve, reject });
+        socket.send(JSON.stringify({ id: messageId, method, params }));
+      });
+      await ssend('Page.enable');
+      await ssend('Runtime.enable');
+      const sev = async (expression) => {
+        const result = await ssend('Runtime.evaluate', {
+          expression, returnByValue: true, awaitPromise: true, userGesture: true,
+        });
+        if (result.exceptionDetails) {
+          throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+        }
+        return result.result?.value;
+      };
+      const swait = async (expression, timeoutMs = 20000) => {
+        const started = Date.now();
+        while (Date.now() - started < timeoutMs) {
+          try { if (await sev(expression)) return true; } catch { /* navigation */ }
+          await sleep(150);
+        }
+        return false;
+      };
+      return { send: ssend, ev: sev, wait: swait, socket };
+    };
+    const openSecond = async () => {
+      const target = await (await fetch(
+        `http://127.0.0.1:${dport}/json/new?${encodeURIComponent(baseUrl)}`,
+        { method: 'PUT' })).json();
+      const second = await attach(target.webSocketDebuggerUrl);
+      assert(await second.wait("!!document.querySelector('#mod-search')", 30000),
+        `${name}: second tab did not load`);
+      await second.ev("document.querySelector('#intro-dismiss-top, #intro-dismiss-side')?.click()");
+      await sleep(500);
+      return second;
+    };
+    const page = { send, ev, wait, openSecond };
     const checkText = () => ev("document.querySelector('#update-check')?.textContent?.trim() ?? ''");
     const checkLabel = () => ev("document.querySelector('#update-check-status')?.textContent?.trim() ?? ''");
     const waitCheck = (text, timeoutMs = 10000) =>
@@ -397,6 +452,103 @@ try {
     const savedAfter = await page.ev("localStorage.getItem('poe-regex.saved-picks.v2.poe2') ?? ''");
     assert(savedAfter === savedBefore, 'share: repeated link created a duplicate saved pick');
   });
+
+  await withPage('focus', { checkCooldownMs: 0 }, async (page) => {
+    await page.open();
+    await sleep(3500);
+    await page.ev("poeRegexUpdates.state().checkedAt = 0");
+    await page.ev("window.dispatchEvent(new Event('focus'))");
+    assert(await page.wait("poeRegexUpdates.state().checkedAt > 0", 15000),
+      'focus: focus did not trigger an update check');
+    await page.ev("poeRegexUpdates.state().checkedAt = 0");
+    await page.ev("window.dispatchEvent(new Event('pageshow'))");
+    assert(await page.wait("poeRegexUpdates.state().checkedAt > 0", 15000),
+      'focus: pageshow did not trigger an update check');
+  });
+
+  await withPage('broadcast', { checkCooldownMs: 0 }, async (page) => {
+    await page.open();
+    const b = commitFor('f');
+    override = b;
+    await page.ev(`new BroadcastChannel('poe-regex-updates').postMessage({
+      type: 'available', tab: 'test', latest: ${JSON.stringify(b)}, waiting: true,
+    })`);
+    assert(await page.wait(`window.__poeUpdate?.latest === ${JSON.stringify(b)}`, 20000),
+      'broadcast: another tab update was not picked up');
+    assert(await page.wait("window.__poeUpdate?.waiting === true", 20000),
+      'broadcast: waiting worker was not reconciled');
+  });
+
+  await withPage('tabs', { checkCooldownMs: 0 }, async (page) => {
+    await page.open();
+    const second = await page.openSecond();
+    const b = commitFor('g');
+    override = b;
+    await page.ev('poeRegexUpdates.check(true)');
+    assert(await page.wait("window.__poeUpdate?.waiting === true", 30000),
+      'tabs: first tab did not find the waiting worker');
+    assert(await second.wait(`window.__poeUpdate?.latest === ${JSON.stringify(b)}`, 20000),
+      'tabs: second tab did not receive the update state');
+    assert(await second.wait("!!document.querySelector('#update-toast')", 5000),
+      'tabs: second tab did not show the update toast');
+
+    // Apply from the visible second tab. The first tab must keep its old
+    // build and show a reload prompt instead of being reloaded underneath
+    // whatever the user was doing.
+    await second.send('Page.bringToFront');
+    await sleep(700);
+    await second.ev('poeRegexUpdates.apply()');
+    const secondLoaded = await second.wait(
+      `document.querySelector('meta[name=build-commit]')?.content === ${JSON.stringify(b)}`, 30000);
+    if (!secondLoaded) console.log('tabs second after', await second.ev(`(async () => ({
+      vis: document.visibilityState,
+      build: document.querySelector('meta[name=build-commit]')?.content,
+      state: window.__poeUpdate,
+      controller: navigator.serviceWorker.controller?.scriptURL,
+      reg: await navigator.serviceWorker.getRegistration().then(r => ({ waiting: !!r.waiting, active: r.active?.scriptURL })),
+      href: location.href,
+    }))()`));
+    assert(secondLoaded, 'tabs: applying tab did not reload');
+    assert(await page.wait("window.__poeUpdate?.reloadOnly === true || window.__poeUpdate?.waiting === true", 20000),
+      'tabs: other tab lost the reload prompt');
+    assert(await page.ev("document.querySelector('meta[name=build-commit]')?.content") === aCommit,
+      'tabs: other tab was force-reloaded');
+    second.socket.close();
+  });
+
+  indexRedirect = true;
+  await withPage('redirect', null, async (page) => {
+    await page.open();
+    const cached = await page.ev("caches.match('/index.html').then(r => r ? ({ redirected: r.redirected, status: r.status }) : null)");
+    assert(cached && cached.redirected === false,
+      'redirect: cached index.html is still redirected');
+    const b = commitFor('e');
+    override = b;
+    await page.ev('poeRegexUpdates.check(true)');
+    assert(await page.wait("window.__poeUpdate?.waiting === true || window.__poeUpdate?.reloadOnly === true", 30000),
+      'redirect: update did not become ready');
+    await page.ev("document.querySelector('#update-now')?.click(); poeRegexUpdates.apply()");
+    const redirectLoaded = await page.waitBuild(b, 30000);
+    if (!redirectLoaded) {
+      console.log('redirect debug', await page.ev(`(() => ({
+        href: location.href,
+        build: document.querySelector('meta[name=build-commit]')?.content,
+        state: window.__poeUpdate,
+        body: document.body?.innerText?.slice(0, 400),
+        keys: Object.keys(window).filter(k => k.toLowerCase().includes('error')).slice(0, 5),
+        controller: navigator.serviceWorker.controller?.scriptURL,
+      }))()`));
+    }
+    assert(redirectLoaded, 'redirect: update did not reload to the new build');
+    assert(await page.wait("!!document.querySelector('#mod-search')", 30000),
+      'redirect: app did not load after the update');
+    const cachedB = await page.ev("caches.match('/index.html').then(r => r ? ({ redirected: r.redirected, status: r.status }) : null)");
+    assert(cachedB && cachedB.redirected === false,
+      'redirect: update cached a redirected index.html');
+  });
+  indexRedirect = false;
+
+  indexRedirect = false;
 
   console.log('pwa-update-check: all scenarios passed');
 } catch (error) {
