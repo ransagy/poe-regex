@@ -81,7 +81,20 @@ public class WebComponentTests
 
         cut.Find("#class-scope-Bow").Click();
         state.Global.ClassScope.IsEmpty.Should().BeTrue();
-        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("Any");
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("All");
+    }
+
+    [Fact]
+    public void ClassScopePicker_SummaryCountsIncludesAndExcludes()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        state.ToggleGlobalClassScope("Bow");
+        state.ToggleGlobalClassScope("Crossbow");
+        state.ToggleGlobalClassScope("Crossbow");
+
+        var cut = ctx.Render<ClassScopePicker>(p => p.Add(x => x.State, state));
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("1 picked, 1 excluded");
     }
 
     [Fact]
@@ -135,7 +148,9 @@ public class WebComponentTests
         cut.Find("select.add-variant").Change("Bow");
 
         state.VariantsFor("weapon").Should().HaveCount(2);
-        cut.FindAll(".slot-variant").Should().HaveCount(2);
+        cut.FindAll(".slot-variant").Should().BeEmpty();
+        cut.FindAll("select.active-variant option").Select(o => o.TextContent.Trim())
+            .Should().Contain(["Crossbows (0)", "Bows (0)"]);
 
         cut.Find(".remove-variant").Click();
         state.VariantsFor("weapon").Should().HaveCount(1);

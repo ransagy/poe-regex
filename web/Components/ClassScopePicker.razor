@@ -7,6 +7,7 @@
     <div class="class-scope" id="class-scope">
         <button type="button" class="class-scope-btn" id="class-scope-toggle"
                 aria-expanded="@(_open ? "true" : "false")" aria-controls="class-scope-pop"
+                title="@($"Item class scope: {Summary}")"
                 @onclick="Toggle">
             <span class="class-scope-caption">Classes:</span>
             <span class="class-scope-summary">@Summary</span>
@@ -81,13 +82,11 @@
         get
         {
             var scope = State.Global.ClassScope;
-            if (scope.IsEmpty) return "Any";
-            if (scope.HasIncluded)
-            {
-                var n = scope.Included.Count;
-                return $"{n} picked";
-            }
-            return $"{scope.Excluded.Count} excluded";
+            if (scope.IsEmpty) return "All";
+            var parts = new List<string>();
+            if (scope.HasIncluded) parts.Add($"{scope.Included.Count} picked");
+            if (scope.HasExcluded) parts.Add($"{scope.Excluded.Count} excluded");
+            return string.Join(", ", parts);
         }
     }
 

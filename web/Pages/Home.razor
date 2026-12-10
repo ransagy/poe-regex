@@ -154,33 +154,22 @@
                 {
                     <div class="col-head">
                         <h2 class="col-title">@(GearSlot.ById(focus)?.Label ?? focus)</h2>
-                        @if (focus is "weapon" or "offhand")
-                        {
-                            <select class="col-class" id="slot-class-@focus" aria-label="@(GearSlot.ById(focus)?.Label) base class"
-                                    value="@State.SlotClassOrDefault(focus)" @onchange="e => SetClass(focus, e)">
-                                @foreach (var cls in ClassOptions(focus))
-                                {
-                                    <option value="@cls.Id">@cls.Name</option>
-                                }
-                            </select>
-                        }
                     </div>
                     @if (focus is "weapon" or "offhand")
                     {
                         var variants = State.VariantsFor(focus);
                         var activeVariant = State.ActiveVariantIndex(focus);
                         <div class="slot-variants" id="slot-variants-@focus">
-                            @for (var i = 0; i < variants.Count; i++)
-                            {
-                                var index = i;
-                                var variant = variants[i];
-                                var count = variant.Included.Count + variant.Excluded.Count;
-                                <button type="button" class="slot-variant @(index == activeVariant ? "active" : "")"
-                                        @onclick="() => State.SetActiveVariant(focus, index)">
-                                    @ClassName(variant.ClassId)
-                                    <span class="picks-pill">@count</span>
-                                </button>
-                            }
+                            <select class="col-class active-variant" id="slot-class-@focus"
+                                    aria-label="@(GearSlot.ById(focus)?.Label) class"
+                                    value="@activeVariant" @onchange="e => SelectVariant(focus, e)">
+                                @for (var i = 0; i < variants.Count; i++)
+                                {
+                                    var variant = variants[i];
+                                    var count = variant.Included.Count + variant.Excluded.Count;
+                                    <option value="@i">@ClassName(variant.ClassId) (@count)</option>
+                                }
+                            </select>
                             @{
                                 var available = ClassOptions(focus)
                                     .Where(c => variants.All(v => !string.Equals(v.ClassId, c.Id, StringComparison.Ordinal)))
@@ -813,13 +802,13 @@
         return playable.Where(c => allowed.Contains(c.Id) || c.Id == current);
     }
 
-    private void SetClass(string slotId, ChangeEventArgs e)
-    {
-        if (e.Value is string id && id.Length > 0)
-            State.SetSlotClass(slotId, id);
-    }
-
     private string _addVariantValue = "";
+
+    private void SelectVariant(string slotId, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var index))
+            State.SetActiveVariant(slotId, index);
+    }
 
     private void AddVariant(string slotId, ChangeEventArgs e)
     {
