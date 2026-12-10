@@ -293,9 +293,10 @@ rerun it on a quiet host before treating it as a regression signal.
   block entirely.
 - The chip summaries use picker language: `All`, `N picked`, `N excluded`,
   or `N picked, M excluded` when both lists have entries. The `Classes:`
-  caption stays visible at mobile widths. When an include set exists it is
-  the scope; excluded marks outside it are shown inactive and do not spend
-  query characters.
+  caption stays visible at mobile widths. Desktop/tablet widths show the
+  full summary without ellipsis; only the narrow mobile container truncates.
+  When an include set exists it is the scope; excluded marks outside it are
+  shown inactive and do not spend query characters.
 - The compiled class block is first: `": (…)"` for includes and `"!: (…)"`
   for an exclusion-only scope. The shortest exact class alternation is reused
   from the per-slot anchor optimizer.
@@ -308,17 +309,17 @@ rerun it on a quiet host before treating it as a regression signal.
 - **Your picks** renders one section per selected class variant, labelled
   `Weapon · Crossbows`, `Weapon · Bows`, etc. Header click makes that variant
   the active picker scope; remove/min/clear actions edit that variant only.
-- A single class select switches the editor and lists each chosen class with
-  its pick count; `+ Add class` adds a class (resetting to the placeholder),
-  `× Remove class` removes the active variant, and `⧉ Copy picks from …`
-  copies a populated sibling into an empty variant. There is no chip strip.
+- A single **Classes** menu button in the picker header shows the active class
+  and the total class count. Its popover lists the chosen classes with pick
+  counts and remove actions, plus the available classes to add. There is no
+  chip strip, separate add select, or copy-picks action.
 - The combined paste groups by class, so two weapon classes with different
   mod lists compile to one string with the appropriate class groups. The
   per-slot query cards and the “what it matches” drawer remain available.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 544 web + 56 data-build. New coverage includes the
+- Tests: 156 core + 543 web + 56 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, snapshot and
   validator round-trip, variant add/copy/remove, per-variant Your-picks
   editing, multi-class paste reconstruction, and the Home variant selector.

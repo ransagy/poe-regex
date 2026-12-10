@@ -90,36 +90,6 @@
         }
     }
 
-    private IReadOnlyList<ClassGroup> Groups()
-    {
-        var classes = Engine.InGameClasses();
-        var weapons = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "Claw", "Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword",
-            "One Hand Axe", "One Hand Mace", "Bow", "Staff", "Two Hand Sword",
-            "Two Hand Axe", "Two Hand Mace", "Quiver", "Sceptre", "Warstaff",
-            "Spear", "Crossbow", "Focus", "TrapTool", "Flail",
-        };
-        var armour = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "Helmet", "Body Armour", "Gloves", "Boots", "Shield",
-        };
-        var accessories = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "Belt", "Amulet", "Ring", "Talisman",
-        };
-        var groups = new List<ClassGroup>
-        {
-            new("Weapons", classes.Where(c => weapons.Contains(c.Id)).ToList()),
-            new("Armour", classes.Where(c => armour.Contains(c.Id)).ToList()),
-            new("Accessories", classes.Where(c => accessories.Contains(c.Id)).ToList()),
-        };
-        var known = new HashSet<string>(
-            groups.SelectMany(g => g.Classes.Select(c => c.Id)), StringComparer.Ordinal);
-        var other = classes.Where(c => !known.Contains(c.Id)).ToList();
-        if (other.Count > 0) groups.Add(new("Other", other));
-        return groups.Where(g => g.Classes.Count > 0).ToList();
-    }
-
-    private sealed record ClassGroup(string Label, IReadOnlyList<ItemClassEntry> Classes);
+    private IReadOnlyList<ItemClassGroups.Group> Groups() =>
+        ItemClassGroups.Of(Engine.InGameClasses());
 }

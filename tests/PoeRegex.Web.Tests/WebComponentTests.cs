@@ -143,16 +143,22 @@ public class WebComponentTests
         cut.Find("#mode-advanced").Click();
         cut.WaitForElement("#slot-weapon");
         cut.Find("#slot-weapon").Click();
-        cut.WaitForElement("select.add-variant");
+        cut.WaitForElement("#slot-class-menu-toggle");
 
-        cut.Find("select.add-variant").Change("Bow");
+        cut.Find("#slot-class-menu-toggle").Click();
+        cut.Find("#slot-class-add-Bow").Click();
 
         state.VariantsFor("weapon").Should().HaveCount(2);
         cut.FindAll(".slot-variant").Should().BeEmpty();
-        cut.FindAll("select.active-variant option").Select(o => o.TextContent.Trim())
-            .Should().Contain(["Crossbows (0)", "Bows (0)"]);
+        cut.FindAll("select.add-variant").Should().BeEmpty();
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Bows (0)");
 
-        cut.Find(".remove-variant").Click();
+        cut.Find("#slot-class-menu-toggle").Click();
+        cut.Find("#slot-class-pick-0").Click();
+        state.ActiveVariantIndex("weapon").Should().Be(0);
+
+        cut.Find("#slot-class-menu-toggle").Click();
+        cut.Find("#slot-class-remove-1").Click();
         state.VariantsFor("weapon").Should().HaveCount(1);
     }
 

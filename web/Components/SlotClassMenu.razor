@@ -1,0 +1,140 @@
+@using PoeRegex.Core.Data
+@using PoeRegex.Web.Core
+@inject EngineService Engine
+
+<div class="class-menu">
+    <button type="button" class="class-menu-btn" id="slot-class-menu-toggle"
+            aria-haspopup="dialog" aria-expanded="@(_open ? "true" : "false")"
+            title="@Title"
+            @onclick="Toggle">
+        <span class="class-menu-label">@ActiveLabel</span>
+        <span class="class-menu-chev" aria-hidden="true">▾</span>
+    </button>
+
+    @if (_open)
+    {
+        <div class="class-scope-backdrop" @onclick="Close"></div>
+        <div class="class-scope-pop class-menu-pop" role="dialog" aria-label="@($"{SlotLabel} classes")">
+            <div class="class-scope-head">
+                <span>Classes</span>
+                <span class="class-scope-head-actions">
+                    <button type="button" class="link" id="slot-class-menu-done" @onclick="Close">Done</button>
+                </span>
+            </div>
+            <div class="class-menu-list">
+                @for (var i = 0; i < Variants.Count; i++)
+                {
+                    var index = i;
+                    var variant = Variants[i];
+                    var active = index == ActiveIndex;
+                    <div class="class-menu-row @(active ? "active" : "")">
+                        <button type="button" class="class-menu-pick" id="slot-class-pick-@index"
+                                @onclick="() => Select(index)">
+                            <span class="class-menu-mark" aria-hidden="true">@(active ? "✓" : "")</span>
+                            <span class="class-menu-name">@ClassName(variant.ClassId)</span>
+                            <span class="class-menu-count">@PickCount(variant)</span>
+                        </button>
+                        @if (Variants.Count > 1)
+                        {
+                            <button type="button" class="class-menu-remove" id="slot-class-remove-@index"
+                                    title="Remove @ClassName(variant.ClassId)"
+                                    aria-label="Remove @ClassName(variant.ClassId)"
+                                    @onclick="() => Remove(index)">×</button>
+                        }
+                    </div>
+                }
+            </div>
+            @{
+                var available = Options
+                    .Where(c => Variants.All(v => !string.Equals(v.ClassId, c.Id, StringComparison.Ordinal)))
+                    .ToList();
+            }
+            @if (available.Count > 0)
+            {
+                <div class="class-menu-add-head">Add class</div>
+                @foreach (var group in ItemClassGroups.Of(available))
+                {
+                    <div class="class-scope-group">@group.Label</div>
+                    <div class="class-menu-add-grid">
+                        @foreach (var cls in group.Classes)
+                        {
+                            <button type="button" class="class-menu-add" id="slot-class-add-@cls.Id"
+                                    @onclick="() => Add(cls.Id)">
+                                <span class="class-menu-add-glyph" aria-hidden="true">+</span>
+                                <span>@cls.Name</span>
+                            </button>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required WorkbenchState State { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string SlotId { get; set; }
+
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<ItemClassEntry> Options { get; set; }
+
+    private bool _open;
+
+    private string SlotLabel => GearSlot.ById(SlotId)?.Label ?? SlotId;
+    private IReadOnlyList<SlotCriteria> Variants => State.VariantsFor(SlotId);
+    private int ActiveIndex => State.ActiveVariantIndex(SlotId);
+
+    private string ActiveLabel
+    {
+        get
+        {
+            if (ActiveIndex < 0 || ActiveIndex >= Variants.Count) return "+ Add class";
+            var active = Variants[ActiveIndex];
+            var count = active.Included.Count + active.Excluded.Count;
+            var classes = Variants.Count > 1
+                ? $" · {Variants.Count} {(Variants.Count == 1 ? "class" : "classes")}"
+                : "";
+            return $"{ClassName(active.ClassId)} ({count}){classes}";
+        }
+    }
+
+    private string Title
+    {
+        get
+        {
+            var names = Variants.Select(v => ClassName(v.ClassId)).ToList();
+            return names.Count == 0
+                ? $"{SlotLabel} classes"
+                : $"{SlotLabel} classes: {string.Join(", ", names)}";
+        }
+    }
+
+    private string ClassName(string classId) =>
+        Engine.Classes.FirstOrDefault(c => c.Id == classId)?.Name ?? classId;
+
+    private static string PickCount(SlotCriteria variant)
+    {
+        var count = variant.Included.Count + variant.Excluded.Count;
+        return $"{count} {(count == 1 ? "pick" : "picks")}";
+    }
+
+    private void Toggle() => _open = !_open;
+    private void Close() => _open = false;
+
+    private void Select(int index)
+    {
+        State.SetActiveVariant(SlotId, index);
+        Close();
+    }
+
+    private void Add(string classId)
+    {
+        State.AddSlotVariant(SlotId, classId);
+        Close();
+    }
+
+    private void Remove(int index) => State.RemoveSlotVariant(SlotId, index);
+}

@@ -55,20 +55,6 @@ public class SlotVariantTests
     }
 
     [Fact]
-    public void CopyVariantPicks_CopiesPicksAndMatchMode()
-    {
-        var state = new WorkbenchState();
-        state.AddInclude("weapon", "IncreasedLife6");
-        state.AddInclude("weapon", "Strength1");
-        state.SetMatchAll("weapon", true);
-        state.AddSlotVariant("weapon", "Dagger");
-
-        state.CopyVariantPicks("weapon", "Crossbow", "Dagger").Should().BeTrue();
-        state.CriteriaFor("weapon").Included.Should().HaveCount(2);
-        state.CriteriaFor("weapon").MatchAll.Should().BeTrue();
-    }
-
-    [Fact]
     public void Snapshot_RoundTrips_Variants()
     {
         var state = new WorkbenchState();

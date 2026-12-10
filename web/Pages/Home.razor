@@ -154,63 +154,11 @@
                 {
                     <div class="col-head">
                         <h2 class="col-title">@(GearSlot.ById(focus)?.Label ?? focus)</h2>
+                        @if (focus is "weapon" or "offhand")
+                        {
+                            <SlotClassMenu State="State" SlotId="@focus" Options="ClassOptions(focus).ToList()" />
+                        }
                     </div>
-                    @if (focus is "weapon" or "offhand")
-                    {
-                        var variants = State.VariantsFor(focus);
-                        var activeVariant = State.ActiveVariantIndex(focus);
-                        <div class="slot-variants" id="slot-variants-@focus">
-                            <select class="col-class active-variant" id="slot-class-@focus"
-                                    aria-label="@(GearSlot.ById(focus)?.Label) class"
-                                    value="@activeVariant" @onchange="e => SelectVariant(focus, e)">
-                                @for (var i = 0; i < variants.Count; i++)
-                                {
-                                    var variant = variants[i];
-                                    var count = variant.Included.Count + variant.Excluded.Count;
-                                    <option value="@i">@ClassName(variant.ClassId) (@count)</option>
-                                }
-                            </select>
-                            @{
-                                var available = ClassOptions(focus)
-                                    .Where(c => variants.All(v => !string.Equals(v.ClassId, c.Id, StringComparison.Ordinal)))
-                                    .ToList();
-                            }
-                            @if (available.Count > 0)
-                            {
-                                <select class="col-class add-variant" aria-label="Add class variant"
-                                        @key="@($"{focus}-{variants.Count}-{available.Count}")"
-                                        value="@_addVariantValue" @onchange="e => AddVariant(focus, e)">
-                                    <option value="">+ Add class</option>
-                                    @foreach (var cls in available)
-                                    {
-                                        <option value="@cls.Id">@cls.Name</option>
-                                    }
-                                </select>
-                            }
-                            @if (activeVariant >= 0 && activeVariant < variants.Count &&
-                                 variants[activeVariant].Included.Count + variants[activeVariant].Excluded.Count == 0)
-                            {
-                                var source = variants.Select((v, i) => (v, i))
-                                    .FirstOrDefault(x => x.i != activeVariant &&
-                                                         x.v.Included.Count + x.v.Excluded.Count > 0);
-                                if (source.v is not null)
-                                {
-                                    <button type="button" class="link copy-variant"
-                                            @onclick="() => State.CopyVariantPicks(focus, source.v.ClassId, variants[activeVariant].ClassId)">
-                                        ⧉ Copy picks from @ClassName(source.v.ClassId)
-                                    </button>
-                                }
-                            }
-                            @if (variants.Count > 1 && activeVariant >= 0)
-                            {
-                                <button type="button" class="link remove-variant"
-                                        title="Remove @ClassName(variants[activeVariant].ClassId) from this slot"
-                                        @onclick="() => State.RemoveSlotVariant(focus, activeVariant)">
-                                    × Remove class
-                                </button>
-                            }
-                        </div>
-                    }
                     <ModPicker State="State" Scope="@focus" Mods="@RailMods" />
                 }
                 else
@@ -802,20 +750,6 @@
         return playable.Where(c => allowed.Contains(c.Id) || c.Id == current);
     }
 
-    private string _addVariantValue = "";
-
-    private void SelectVariant(string slotId, ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var index))
-            State.SetActiveVariant(slotId, index);
-    }
-
-    private void AddVariant(string slotId, ChangeEventArgs e)
-    {
-        _addVariantValue = "";
-        if (e.Value is string id && id.Length > 0)
-            State.AddSlotVariant(slotId, id);
-    }
     private async Task ResetWorkbench()
     {
         await Persistence.ClearAsync(Games.Current);

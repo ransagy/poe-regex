@@ -418,26 +418,67 @@ input:disabled { opacity: 0.5; }
 .gear-slot.active .gear-class-count, .gear-slot.focused .gear-class-count { color: var(--muted); }
 .col-class { height: 1.9rem; font-size: 0.86rem; }
 
-/* Per-class weapon/offhand variants. */
-.slot-variants {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem;
-    margin: 0 0 0.55rem; min-height: 2rem;
+/* Per-class weapon/offhand class menu. */
+.class-menu { position: relative; flex: none; }
+.class-menu-btn {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    height: 1.9rem; max-width: 18rem; padding: 0 0.55rem;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+    border-radius: var(--r); font-size: 0.82rem;
 }
-.active-variant {
-    min-width: 10rem; max-width: 16rem;
-    color: var(--text); border-color: var(--line-strong); background: var(--surface);
+.class-menu-btn:hover { border-color: var(--muted); background: var(--raised); }
+.class-menu-btn[aria-expanded="true"] { border-color: var(--ember); }
+.class-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.class-menu-chev { color: var(--muted); font-size: 0.72rem; }
+.class-menu-pop { width: min(26rem, calc(100vw - 2.5rem)); }
+.class-menu-list { display: flex; flex-direction: column; gap: 0.1rem; }
+.class-menu-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 1.7rem; align-items: center;
+    border-radius: var(--r);
 }
-.add-variant { width: auto; height: 1.9rem; padding: 0 0.55rem; color: var(--muted); border-style: dashed; }
-.add-variant:hover { border-color: var(--ember); color: var(--ember); }
-.copy-variant { font-size: 0.8rem; }
-.remove-variant { font-size: 0.8rem; color: var(--faint); }
-.remove-variant:hover { color: var(--no); }
+.class-menu-row:hover { background: var(--surface); }
+.class-menu-row.active { background: var(--mod-soft); }
+.class-menu-pick {
+    display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+    border: 0; background: none; color: var(--text); padding: 0.3rem 0.35rem;
+    border-radius: var(--r); text-align: left; font-size: 0.82rem;
+}
+.class-menu-mark { width: 1.1rem; flex: none; color: var(--mod); }
+.class-menu-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.class-menu-count { margin-left: auto; color: var(--muted); font-size: 0.72rem; white-space: nowrap; }
+.class-menu-remove {
+    width: 1.6rem; height: 1.6rem; padding: 0; border: 0; border-radius: var(--r);
+    background: none; color: var(--faint); font-size: 1rem; line-height: 1;
+}
+.class-menu-remove:hover { color: var(--no); background: var(--no-soft); }
+.class-menu-add-head {
+    margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;
+}
+.class-menu-add-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.15rem 0.45rem; margin: 0.15rem 0 0.35rem;
+}
+.class-menu-add {
+    display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    border-radius: var(--r); padding: 0.24rem 0.35rem; text-align: left; font-size: 0.8rem;
+}
+.class-menu-add:hover { border-color: var(--line); background: var(--surface); color: var(--text); }
+.class-menu-add-glyph {
+    width: 1.35rem; height: 1.35rem; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line-strong); border-radius: 3px; color: var(--faint); font-size: 0.82rem;
+}
+.class-menu-add:hover .class-menu-add-glyph {
+    color: var(--mod); border-color: var(--mod); background: var(--mod-soft);
+}
 
 /* All-gear item-class scope. */
 .class-scope { position: relative; flex: none; margin: 0; align-self: center; }
 .class-scope-btn {
     display: inline-flex; align-items: center; gap: 0.45rem;
-    height: 2.25rem; white-space: nowrap; max-width: 12rem;
+    height: 2.25rem; white-space: nowrap; max-width: 22rem;
     border: 1px solid var(--line); background: var(--surface); color: var(--muted);
     border-radius: var(--r); padding: 0 0.65rem; font-size: 0.82rem;
 }

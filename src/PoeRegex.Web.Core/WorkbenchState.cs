@@ -403,24 +403,6 @@ public sealed class WorkbenchState
         Notify();
     }
 
-    /// <summary>Copies picks from one class variant to another in the same slot.</summary>
-    public bool CopyVariantPicks(string slotId, string fromClassId, string toClassId)
-    {
-        var variants = VariantsFor(slotId);
-        var from = variants.FirstOrDefault(c => string.Equals(c.ClassId, fromClassId, StringComparison.Ordinal));
-        var to = variants.FirstOrDefault(c => string.Equals(c.ClassId, toClassId, StringComparison.Ordinal));
-        if (from is null || to is null || from.Included.Count + from.Excluded.Count == 0) return false;
-        to.Included.Clear();
-        to.Included.AddRange(from.Included);
-        to.Excluded.Clear();
-        to.Excluded.AddRange(from.Excluded);
-        to.MatchAll = from.MatchAll;
-        _activeVariant[slotId] = SlotVariants[slotId].IndexOf(to);
-        Slots[slotId] = to;
-        Notify();
-        return true;
-    }
-
     /// <summary>Drops extra variants and clears every slot to one empty class variant.</summary>
     public void ResetVariantSlots()
     {
