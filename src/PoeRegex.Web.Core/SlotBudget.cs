@@ -24,6 +24,6 @@ public static class SlotBudget
             if (!picks.Any(m => m.SamePick(pick)))
                 picks.Add(pick);
         return engine.CompilePicks(
-            picks, crit.Excluded, crit.MatchAll, itemClass, externalIncludes);
+            picks, crit.Excluded, crit.MatchAll, itemClass, externalIncludes, crit.ClassScope);
     }
 }

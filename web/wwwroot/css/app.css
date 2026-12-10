@@ -417,6 +417,81 @@ input:disabled { opacity: 0.5; }
 }
 .gear-slot.active .gear-class, .gear-slot.focused .gear-class { color: var(--muted); }
 .col-class { height: 1.9rem; font-size: 0.86rem; }
+
+/* Per-class weapon/offhand variants. */
+.slot-variants {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem;
+    margin: 0 0 0.55rem; min-height: 2rem;
+}
+.slot-variant {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    border-radius: var(--r); padding: 0.32rem 0.62rem; font-size: 0.82rem;
+}
+.slot-variant:hover { border-color: var(--line-strong); color: var(--text); }
+.slot-variant.active { background: var(--mod-soft); border-color: rgba(154, 166, 255, 0.45); color: var(--text); }
+.picks-pill {
+    min-width: 1.15rem; padding: 0 0.25rem; border-radius: 0.55rem; text-align: center;
+    background: var(--well); color: var(--faint); font-size: 0.68rem; font-variant-numeric: tabular-nums;
+}
+.slot-variant.active .picks-pill { color: var(--mod); background: rgba(154, 166, 255, 0.12); }
+.add-variant { width: auto; height: 1.9rem; padding: 0 0.55rem; color: var(--muted); border-style: dashed; }
+.add-variant:hover { border-color: var(--ember); color: var(--ember); }
+.copy-variant { font-size: 0.8rem; }
+.remove-variant { font-size: 0.8rem; color: var(--faint); }
+.remove-variant:hover { color: var(--no); }
+
+/* All-gear item-class scope. */
+.class-scope { position: relative; flex: none; margin: 0 0 0.55rem; }
+.class-scope-btn {
+    display: inline-flex; align-items: baseline; gap: 0.45rem;
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    border-radius: var(--r); padding: 0.32rem 0.65rem; font-size: 0.82rem;
+}
+.class-scope-btn:hover { border-color: var(--line-strong); color: var(--text); }
+.class-scope-btn[aria-expanded="true"] { border-color: var(--ember); color: var(--text); background: var(--ember-soft); }
+.class-scope-caption { color: var(--faint); }
+.class-scope-summary { color: var(--text); font-weight: 600; }
+.class-scope-chev { color: var(--muted); font-size: 0.72rem; }
+.class-scope-backdrop { position: fixed; inset: 0; z-index: 30; }
+.class-scope-pop {
+    position: absolute; top: calc(100% + 0.35rem); left: 0; z-index: 31;
+    width: min(34rem, calc(100vw - 2.5rem)); max-height: min(34rem, 72vh); overflow-y: auto;
+    padding: 0.7rem 0.75rem 0.75rem; background: var(--raised);
+    border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+.class-scope-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem;
+    font-size: 0.88rem; font-weight: 600;
+}
+.class-scope-head-actions { display: inline-flex; gap: 0.6rem; font-weight: 400; }
+.class-scope-head-actions .link:disabled { color: var(--faint); cursor: default; }
+.class-scope-lead { margin: 0.35rem 0 0.25rem; color: var(--muted); font-size: 0.76rem; line-height: 1.4; }
+.class-scope-lead b { color: var(--text); }
+.class-scope-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; color: var(--muted); font-size: 0.7rem; margin: 0.3rem 0 0.4rem; }
+.class-scope-legend b { font-weight: 700; }
+.class-scope-legend .l-pick b { color: var(--mod); }
+.class-scope-legend .l-exc b { color: var(--no); }
+.class-scope-group { color: var(--muted); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; margin: 0.45rem 0 0.18rem; }
+.class-scope-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.15rem 0.45rem; }
+.class-scope-item {
+    display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    border-radius: var(--r); padding: 0.24rem 0.35rem; text-align: left; font-size: 0.8rem;
+}
+.class-scope-item:hover { background: var(--surface); color: var(--text); border-color: var(--line); }
+.class-scope-glyph {
+    flex: none; width: 1.35rem; height: 1.35rem; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line-strong); border-radius: 3px; font-size: 0.82rem; line-height: 1; color: var(--faint);
+}
+.class-scope-item:not(.picked):not(.excluded):hover .class-scope-glyph::before { content: "+"; color: var(--muted); }
+.class-scope-item.picked { background: var(--mod-soft); color: var(--text); border-color: rgba(154, 166, 255, 0.28); }
+.class-scope-item.picked .class-scope-glyph { color: var(--mod); border-color: var(--mod); background: rgba(154, 166, 255, 0.1); }
+.class-scope-item.excluded { background: var(--no-soft); color: var(--text); border-color: rgba(232, 121, 100, 0.26); }
+.class-scope-item.excluded .class-scope-glyph { color: var(--no); border-color: var(--no); background: rgba(232, 121, 100, 0.1); }
+.class-scope-item.excluded.inactive { opacity: 0.55; }
+.class-scope-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gear-label { font-size: 0.72rem; line-height: 1.15; text-align: center; pointer-events: none; }
 .gear-count {
     position: absolute; top: 0.25rem; left: 0.3rem; z-index: 2; pointer-events: none;
@@ -425,6 +500,14 @@ input:disabled { opacity: 0.5; }
     background: var(--mod); color: var(--mod-ink); font-size: 0.68rem; font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
+.gear-classes {
+    position: absolute; top: 0.25rem; right: 0.3rem; z-index: 2; pointer-events: none;
+    min-width: 1.1rem; height: 1.1rem; padding: 0 0.3rem; border-radius: 0.55rem;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--ember-soft); color: var(--ember); border: 1px solid rgba(240, 165, 65, 0.35);
+    font-size: 0.64rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.gear-slot.small .gear-classes { top: 0.15rem; right: 0.15rem; min-width: 0.85rem; height: 0.85rem; padding: 0 0.15rem; font-size: 0.55rem; }
 .gear-slot.small .gear-count { top: 0.15rem; left: 0.15rem; min-width: 0.85rem; height: 0.85rem; padding: 0 0.15rem; font-size: 0.58rem; }
 .gear-slot.small .gear-label { font-size: 0.62rem; }
 /* ---------- Mod picker ---------- */

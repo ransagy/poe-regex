@@ -165,6 +165,63 @@
                             </select>
                         }
                     </div>
+                    @if (focus is "weapon" or "offhand")
+                    {
+                        var variants = State.VariantsFor(focus);
+                        var activeVariant = State.ActiveVariantIndex(focus);
+                        <div class="slot-variants" id="slot-variants-@focus">
+                            @for (var i = 0; i < variants.Count; i++)
+                            {
+                                var index = i;
+                                var variant = variants[i];
+                                var count = variant.Included.Count + variant.Excluded.Count;
+                                <button type="button" class="slot-variant @(index == activeVariant ? "active" : "")"
+                                        @onclick="() => State.SetActiveVariant(focus, index)">
+                                    @ClassName(variant.ClassId)
+                                    <span class="picks-pill">@count</span>
+                                </button>
+                            }
+                            @{
+                                var available = ClassOptions(focus)
+                                    .Where(c => variants.All(v => !string.Equals(v.ClassId, c.Id, StringComparison.Ordinal)))
+                                    .ToList();
+                            }
+                            @if (available.Count > 0)
+                            {
+                                <select class="col-class add-variant" aria-label="Add class variant"
+                                        @key="@($"{focus}-{variants.Count}-{available.Count}")"
+                                        value="@_addVariantValue" @onchange="e => AddVariant(focus, e)">
+                                    <option value="">+ Add class</option>
+                                    @foreach (var cls in available)
+                                    {
+                                        <option value="@cls.Id">@cls.Name</option>
+                                    }
+                                </select>
+                            }
+                            @if (activeVariant >= 0 && activeVariant < variants.Count &&
+                                 variants[activeVariant].Included.Count + variants[activeVariant].Excluded.Count == 0)
+                            {
+                                var source = variants.Select((v, i) => (v, i))
+                                    .FirstOrDefault(x => x.i != activeVariant &&
+                                                         x.v.Included.Count + x.v.Excluded.Count > 0);
+                                if (source.v is not null)
+                                {
+                                    <button type="button" class="link copy-variant"
+                                            @onclick="() => State.CopyVariantPicks(focus, source.v.ClassId, variants[activeVariant].ClassId)">
+                                        ⧉ Copy picks from @ClassName(source.v.ClassId)
+                                    </button>
+                                }
+                            }
+                            @if (variants.Count > 1 && activeVariant >= 0)
+                            {
+                                <button type="button" class="link remove-variant"
+                                        title="Remove @ClassName(variants[activeVariant].ClassId) from this slot"
+                                        @onclick="() => State.RemoveSlotVariant(focus, activeVariant)">
+                                    × Remove class
+                                </button>
+                            }
+                        </div>
+                    }
                     <ModPicker State="State" Scope="@focus" Mods="@RailMods" />
                 }
                 else
@@ -174,6 +231,7 @@
             }
             else
             {
+                <ClassScopePicker State="State" />
                 <ModPicker State="State" Scope="@null" Mods="@RailMods" />
             }
         </section>
@@ -385,8 +443,8 @@
             }
             var current = SnapshotCodec.CaptureCriteria(State, Games.Current);
             if (string.Equals(
-                    SnapshotCodec.Encode(current),
-                    SnapshotCodec.Encode(shared),
+                    SnapshotCodec.CanonicalEncode(current),
+                    SnapshotCodec.CanonicalEncode(shared),
                     StringComparison.Ordinal))
             {
                 // An update reload can retry the same link after the restore
@@ -394,8 +452,7 @@
                 await ClearSharedFragmentAsync();
                 return;
             }
-            var hadPicks = State.Global.Included.Count + State.Global.Excluded.Count + State.ExternalIncludes.Count > 0 ||
-                           State.Slots.Values.Any(c => c.Included.Count + c.Excluded.Count > 0);
+            var hadPicks = State.HasAnyPicks();
             if (hadPicks && await BackupPicksAsync("Before shared link") == BackupOutcome.Added)
                 _savedPicksVersion++;
             if (shared.Game != Games.Current)
@@ -432,10 +489,10 @@
         try
         {
             var current = SnapshotCodec.CaptureCriteria(State, Games.Current);
-            var fingerprint = SnapshotCodec.Encode(current);
+            var fingerprint = SnapshotCodec.CanonicalEncode(current);
             var savedPicks = await Persistence.LoadSavedPicksAsync(Games.Current);
             if (savedPicks.Any(r =>
-                    string.Equals(SnapshotCodec.Encode(r.Snapshot), fingerprint, StringComparison.Ordinal)))
+                    string.Equals(SnapshotCodec.CanonicalEncode(r.Snapshot), fingerprint, StringComparison.Ordinal)))
                 return BackupOutcome.AlreadyPresent;
 
             savedPicks.Insert(0, new SavedPick(
@@ -461,8 +518,7 @@
         if (_disposed || _stale) return;
         _stale = true;
         _staleShared = shared;
-        var hadPicks = State.Global.Included.Count + State.Global.Excluded.Count + State.ExternalIncludes.Count > 0 ||
-                       State.Slots.Values.Any(c => c.Included.Count + c.Excluded.Count > 0);
+        var hadPicks = State.HasAnyPicks();
         if (hadPicks)
             _staleBackup = await BackupPicksAsync(shared
                 ? "Before shared link (other tab)"
@@ -612,17 +668,22 @@
         _paste = null;
         if (State.Mode == "simple")
         {
-            tasks.Add(CompileTask("simple", "All gear", null, State.Global));
+            tasks.Add(CompileTask("simple", "All gear", null, State.Global, State.Global.ClassScope));
         }
         else
         {
-            var active = State.ActiveSlots();
-            foreach (var s in active)
+            var active = State.ActiveVariants();
+            foreach (var variant in active)
             {
-                var crit = State.CriteriaFor(s);
-                var label = GearSlot.ById(s)?.Label ?? s;
+                var crit = variant.Criteria;
+                var label = GearSlot.ById(variant.SlotId)?.Label ?? variant.SlotId;
                 var cls = ClassName(crit.ClassId);
-                tasks.Add(CompileTask(s, string.Equals(label, cls, StringComparison.OrdinalIgnoreCase) ? label : $"{label} ({cls})", crit.ClassId, crit));
+                var title = active.Count(v => v.SlotId == variant.SlotId) > 1 ||
+                            !string.Equals(label, cls, StringComparison.OrdinalIgnoreCase)
+                    ? $"{label} ({cls})"
+                    : label;
+                var cardId = variant.Index == 0 ? variant.SlotId : $"{variant.SlotId}-{variant.Index}";
+                tasks.Add(CompileTask(cardId, title, crit.ClassId, crit));
             }
             if (active.Count > 0)
             {
@@ -630,12 +691,10 @@
                 // string with the k/N meter in its over state (allowOverflow
                 // never throws); the in-game box is the judge, not the compiler.
                 _paste = Engine.Combine(
-                    active.Select(s =>
-                    {
-                        var crit = State.CriteriaFor(s);
-                        return ($"{s} ({crit.ClassId})", crit.ClassId, (IEnumerable<WantedMod>)crit.Included, crit.MatchAll);
-                    }),
-                    active.SelectMany(s => State.CriteriaFor(s).Excluded)
+                    active.Select(v =>
+                        ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
+                         (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
+                    active.SelectMany(v => v.Criteria.Excluded)
                         .Concat(State.Global.Excluded).Distinct(StringComparer.Ordinal),
                     allowOverflow: true,
                     externalIncludes: State.ExternalIncludes);
@@ -652,8 +711,8 @@
         // an anchor-only query (no chips) stays neutral.
         var chipsPicked = State.Mode == "simple"
             ? State.Global.Included.Count > 0 || State.Global.Excluded.Count > 0 ||
-              State.ExternalIncludes.Count > 0
-            : State.ActiveSlots().Count > 0 || State.ExternalIncludes.Count > 0;
+              !State.Global.ClassScope.IsEmpty || State.ExternalIncludes.Count > 0
+            : State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0;
         _highlight = chipsPicked
             ? State.TestItems
                 .Where(item => queries.Any(q => ItemMatcher.Match(q, item.MatchLines(), Engine.Syntax).Match))
@@ -667,12 +726,14 @@
     private TestItem? SelectedItem() =>
         State.SelectedItemId is { } id ? State.TestItems.FirstOrDefault(i => i.Id == id) : null;
 
-    private TaskView CompileTask(string cardId, string title, string? itemClass, SlotCriteria crit)
+    private TaskView CompileTask(
+        string cardId, string title, string? itemClass, SlotCriteria crit,
+        ClassScope? classScope = null)
     {
         // allowOverflow: a picked string always keeps its value; over-budget
         // states render with the k/N meter instead of a placeholder.
         var result = Engine.CompilePicks(
-            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes);
+            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope);
         return new TaskView(cardId, title, itemClass, result);
     }
 
@@ -757,6 +818,15 @@
     {
         if (e.Value is string id && id.Length > 0)
             State.SetSlotClass(slotId, id);
+    }
+
+    private string _addVariantValue = "";
+
+    private void AddVariant(string slotId, ChangeEventArgs e)
+    {
+        _addVariantValue = "";
+        if (e.Value is string id && id.Length > 0)
+            State.AddSlotVariant(slotId, id);
     }
     private async Task ResetWorkbench()
     {

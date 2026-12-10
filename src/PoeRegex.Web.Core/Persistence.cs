@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using PoeRegex.Core;
 
 namespace PoeRegex.Web.Core;
 
@@ -16,22 +17,40 @@ public sealed record WorkbenchSnapshot(
     SlotCriteria Global,
     List<TestItem> TestItems,
     List<string>? ExternalIncludes = null,
-    string Game = "poe2")
+    string Game = "poe2",
+    Dictionary<string, List<SlotCriteria>>? SlotVariants = null,
+    Dictionary<string, int>? ActiveVariants = null)
 {
-    // v7 adds MaxValue/RangeModIds. Older cached clients reject v7 instead
-    // of silently broadening a tier-range pick; v6 and older still load here.
-    public const int CurrentVersion = 7;
+    // v8 adds per-class slot variants. Older clients reject v8 rather than
+    // silently loading only the active variant; v7 and older still load here.
+    public const int CurrentVersion = 8;
 
-    public static WorkbenchSnapshot Capture(WorkbenchState state, string game = "poe2") => new(
-        CurrentVersion,
-        state.Mode,
-        null, // single mode retired; kept for loading v2 snapshots
-        state.FocusedSlot,
-        state.Slots.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
-        state.Global,
-        state.TestItems.ToList(),
-        state.ExternalIncludes.ToList(),
-        game);
+    public static WorkbenchSnapshot Capture(WorkbenchState state, string game = "poe2")
+    {
+        var rank = SlotRank();
+        return new(
+            CurrentVersion,
+            state.Mode,
+            null, // single mode retired; kept for loading v2 snapshots
+            state.FocusedSlot,
+            state.Slots.OrderBy(kv => RankOf(rank, kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
+            state.Global,
+            state.TestItems.ToList(),
+            state.ExternalIncludes.ToList(),
+            game,
+            state.SlotVariants.OrderBy(kv => RankOf(rank, kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal),
+            state.SlotVariants.Keys.OrderBy(slot => RankOf(rank, slot))
+                .ToDictionary(slot => slot, state.ActiveVariantIndex, StringComparer.Ordinal));
+    }
+
+    private static Dictionary<string, int> SlotRank() =>
+        GearSlot.All.Select((slot, index) => (slot.Id, index))
+            .ToDictionary(x => x.Id, x => x.index, StringComparer.Ordinal);
+
+    private static int RankOf(IReadOnlyDictionary<string, int> rank, string slot) =>
+        rank.TryGetValue(slot, out var index) ? index : int.MaxValue;
 
     /// <summary>
     /// Restore with light validation (unknown modes/slots/classes are dropped).
@@ -62,15 +81,7 @@ public sealed record WorkbenchSnapshot(
     {
         var removed = new List<string>();
         state.WithSuppressedNotifications(() =>
-        {
-            foreach (var crit in state.Slots.Values)
-            {
-                crit.Included.Clear();
-                crit.Excluded.Clear();
-                crit.MatchAll = false;
-            }
-            RestoreCore(state, snap, removed, knownMod, knownExclusion, items: false);
-        });
+            RestoreCore(state, snap, removed, knownMod, knownExclusion, items: false));
         return Removed(removed);
     }
 
@@ -102,9 +113,44 @@ public sealed record WorkbenchSnapshot(
             try { state.FocusSlot(focus); }
             catch (ArgumentOutOfRangeException) { /* keep default */ }
         }
+        // Rebuild every slot from the snapshot rather than layering variants
+        // over whatever was already in memory (shared-link and stale-tab restores).
+        state.ResetVariantSlots();
+        var variantSlots = snap.SlotVariants is { Count: > 0 } ? snap.SlotVariants : null;
+        if (variantSlots is not null)
+        {
+            foreach (var (slot, variants) in variantSlots)
+            {
+                if (GearSlot.ById(slot) is null || variants is null || variants.Count == 0) continue;
+                var restored = variants
+                    .Where(v => v is not null)
+                    .Select(v =>
+                    {
+                        var mine = new SlotCriteria
+                        {
+                            ClassId = v.ClassId.Length > 0 ? v.ClassId : state.SlotClassOrDefault(slot),
+                        };
+                        mine.Included.AddRange(Picks(snap, v.Included, knownMod, removed));
+                        mine.Excluded.AddRange(
+                            KnownExclusions(v.Excluded, knownExclusion ?? knownMod, removed));
+                        mine.ClassScope.CopyFrom(v.ClassScope);
+                        mine.MatchAll = v.MatchAll;
+                        mine.NormalizeMatchAll();
+                        return mine;
+                    })
+                    .ToList();
+                if (restored.Count == 0) continue;
+                var active = snap.ActiveVariants is not null &&
+                             snap.ActiveVariants.TryGetValue(slot, out var index)
+                    ? index
+                    : 0;
+                state.SetVariants(slot, restored, active);
+            }
+        }
         foreach (var (slot, crit) in snap.Slots)
         {
             if (GearSlot.ById(slot) is null) continue;
+            if (variantSlots is not null && variantSlots.ContainsKey(slot)) continue;
             var mine = state.CriteriaFor(slot);
             if (crit.ClassId.Length > 0) mine.ClassId = crit.ClassId;
             mine.Included.Clear();
@@ -112,6 +158,7 @@ public sealed record WorkbenchSnapshot(
             mine.Excluded.Clear();
             mine.Excluded.AddRange(
                 KnownExclusions(crit.Excluded, knownExclusion ?? knownMod, removed));
+            mine.ClassScope.CopyFrom(crit.ClassScope);
             mine.MatchAll = crit.MatchAll;
             mine.NormalizeMatchAll();
         }
@@ -120,6 +167,7 @@ public sealed record WorkbenchSnapshot(
         state.Global.Excluded.Clear();
         state.Global.Excluded.AddRange(
             KnownExclusions(snap.Global.Excluded, knownExclusion ?? knownMod, removed));
+        state.Global.ClassScope.CopyFrom(snap.Global.ClassScope);
         state.Global.MatchAll = snap.Global.MatchAll;
         state.Global.NormalizeMatchAll();
         state.ExternalIncludes.Clear();
@@ -229,6 +277,9 @@ public sealed record WorkbenchSnapshot(
 /// <summary>Source-generated JSON (AOT-safe) for workbench persistence.</summary>
 [JsonSerializable(typeof(WorkbenchSnapshot))]
 [JsonSerializable(typeof(SlotCriteria))]
+[JsonSerializable(typeof(ClassScope))]
+[JsonSerializable(typeof(Dictionary<string, List<SlotCriteria>>))]
+[JsonSerializable(typeof(Dictionary<string, int>))]
 [JsonSerializable(typeof(WantedMod))]
 [JsonSerializable(typeof(TestItem))]
 [JsonSerializable(typeof(MappedLine))]

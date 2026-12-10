@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using PoeRegex.Core;
 
 namespace PoeRegex.Web.Core;
 
@@ -10,6 +11,7 @@ public static class SnapshotValidator
     private const int MaxNames = 64;
     private const int MaxRangeModIds = 256;
     private const int MaxTestItems = 64;
+    private const int MaxVariantsPerSlot = 32;
 
     public static bool IsValid([NotNullWhen(true)] SavedPick? savedPick) =>
         savedPick is not null
@@ -28,13 +30,34 @@ public static class SnapshotValidator
         && snap.TestItems is not null && snap.TestItems.Count <= MaxTestItems
         && snap.TestItems.All(IsValid)
         && (snap.ExternalIncludes is null ||
-            (snap.ExternalIncludes.Count <= MaxPicks && snap.ExternalIncludes.All(IsText)));
+            (snap.ExternalIncludes.Count <= MaxPicks && snap.ExternalIncludes.All(IsText)))
+        && (snap.SlotVariants is null ||
+            (snap.SlotVariants.Count <= GearSlot.All.Count &&
+             snap.SlotVariants.All(kv =>
+                 GearSlot.ById(kv.Key) is not null &&
+                 kv.Value is { Count: >= 1 and <= MaxVariantsPerSlot } &&
+                 kv.Value.All(crit => IsValid(crit, classless: false)))))
+        && (snap.ActiveVariants is null ||
+            (snap.ActiveVariants.Count <= GearSlot.All.Count &&
+             snap.ActiveVariants.All(kv =>
+                 GearSlot.ById(kv.Key) is not null &&
+                 kv.Value >= 0 &&
+                 (snap.SlotVariants is null ||
+                  !snap.SlotVariants.TryGetValue(kv.Key, out var variants) ||
+                  kv.Value < variants.Count))));
 
     private static bool IsValid(SlotCriteria? crit, bool classless) =>
         crit is not null
         && (classless ? crit.ClassId is not null : IsText(crit.ClassId))
         && crit.Included is { Count: <= MaxPicks } && crit.Included.All(IsValid)
-        && crit.Excluded is { Count: <= MaxPicks } && crit.Excluded.All(IsText);
+        && crit.Excluded is { Count: <= MaxPicks } && crit.Excluded.All(IsText)
+        && IsValid(crit.ClassScope);
+
+    private static bool IsValid(ClassScope? scope) =>
+        scope is not null
+        && scope.Included is { Count: <= MaxPicks } && scope.Included.All(IsText)
+        && scope.Excluded is { Count: <= MaxPicks } && scope.Excluded.All(IsText)
+        && !scope.Included.Intersect(scope.Excluded, StringComparer.Ordinal).Any();
 
     private static bool IsValid(WantedMod? pick) =>
         pick is not null

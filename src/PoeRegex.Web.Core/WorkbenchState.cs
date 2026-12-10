@@ -1,4 +1,9 @@
+using PoeRegex.Core;
+
 namespace PoeRegex.Web.Core;
+
+/// <summary>One enrolled class variant of a gear slot.</summary>
+public sealed record SlotVariantSelection(string SlotId, int Index, SlotCriteria Criteria);
 
 /// <summary>
 /// The ten editable gear slots (weapon + offhand + armour + accessories).
@@ -112,6 +117,12 @@ public sealed class SlotCriteria
     public List<WantedMod> Included { get; set; } = [];
     public List<string> Excluded { get; set; } = [];
 
+    /// <summary>
+    /// All-gear item-class scope. Only the global criteria uses it; per-slot
+    /// criteria keep it empty because their ClassId is already the scope.
+    /// </summary>
+    public ClassScope ClassScope { get; set; } = new();
+
     /// <summary>True: an item needs every included pick; false: any one of them.</summary>
     public bool MatchAll { get; set; }
 
@@ -123,11 +134,11 @@ public sealed class SlotCriteria
 }
 
 /// <summary>
-/// UI workbench state. Mode semantics: single edits one slot, global selects
-/// none. Multi has no manual roster: a slot joins the multi group exactly
-/// when it has any wanted/unwanted chips, and clicking a slot only moves the
-/// editing focus. Every slot owns its own criteria so multi-slot compiles
-/// differ per slot (plus a separate global criteria set).
+/// UI workbench state. Simple mode has one global criteria set. Advanced mode
+/// has no manual roster: a class variant joins the compile exactly when it has
+/// any wanted/unwanted chips, and clicking a slot only moves the editing
+/// focus. Weapon/offhand may hold several class variants, each with its own
+/// criteria; other slots stay 1:1. There is also a separate global criteria set.
 /// </summary>
 public sealed class WorkbenchState
 {
@@ -151,8 +162,13 @@ public sealed class WorkbenchState
     /// <summary>Advanced: the slot whose editor is showing (membership is derived from picks).</summary>
     public string? FocusedSlot { get; private set; } = null;
 
-    /// <summary>Per-slot criteria (class + wanted/unwanted mods).</summary>
+    /// <summary>Per-slot criteria (the active variant for each slot).</summary>
     public Dictionary<string, SlotCriteria> Slots { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>All class variants per slot. <see cref="Slots"/> points at the active one.</summary>
+    public Dictionary<string, List<SlotCriteria>> SlotVariants { get; } = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, int> _activeVariant = new(StringComparer.Ordinal);
 
     /// <summary>Classless global criteria.</summary>
     public SlotCriteria Global { get; } = new();
@@ -178,7 +194,15 @@ public sealed class WorkbenchState
     public WorkbenchState()
     {
         foreach (var (slot, cls) in DefaultClasses)
-            Slots[slot] = new SlotCriteria { ClassId = cls };
+            SetDefaultVariant(slot, cls);
+    }
+
+    private void SetDefaultVariant(string slot, string classId)
+    {
+        var crit = new SlotCriteria { ClassId = classId };
+        SlotVariants[slot] = [crit];
+        _activeVariant[slot] = 0;
+        Slots[slot] = crit;
     }
 
     /// <summary>
@@ -244,20 +268,190 @@ public sealed class WorkbenchState
         Notify();
     }
 
-    /// <summary>True when a slot has any wanted/unwanted chips (advanced enrollment).</summary>
+    public IReadOnlyList<SlotCriteria> VariantsFor(string slotId) =>
+        SlotVariants.TryGetValue(slotId, out var list) ? list : [];
+
+    public int ActiveVariantIndex(string slotId) =>
+        _activeVariant.TryGetValue(slotId, out var index) ? index : -1;
+
+    /// <summary>Pick + exclusion count across every variant of one slot.</summary>
+    public int SlotPickCount(string slotId) =>
+        VariantsFor(slotId).Sum(c => c.Included.Count + c.Excluded.Count);
+
+    public int TotalPickCount() =>
+        SlotVariants.Values.Sum(variants => variants.Sum(c => c.Included.Count + c.Excluded.Count));
+
+    /// <summary>True when the workbench has anything worth saving/sharing.</summary>
+    public bool HasAnyPicks() =>
+        Global.Included.Count + Global.Excluded.Count +
+        Global.ClassScope.Included.Count + Global.ClassScope.Excluded.Count +
+        ExternalIncludes.Count > 0 || TotalPickCount() > 0;
+
+    public IEnumerable<SlotCriteria> AllVariants() => SlotVariants.Values.SelectMany(v => v);
+
+    /// <summary>True when a slot has any wanted/unwanted chips in any variant (advanced enrollment).</summary>
     public bool Enrolled(string slotId) =>
-        Slots.TryGetValue(slotId, out var c) && (c.Included.Count > 0 || c.Excluded.Count > 0);
+        VariantsFor(slotId).Any(c => c.Included.Count > 0 || c.Excluded.Count > 0);
 
     /// <summary>Slots the query engine should compile for (simple: none).</summary>
     public IReadOnlyList<string> ActiveSlots() => Mode == "simple"
         ? []
         : GearSlot.All.Where(s => Enrolled(s.Id)).Select(s => s.Id).ToList();
 
+    /// <summary>Enrolled class variants in slot order; this is what the compiler consumes.</summary>
+    public IReadOnlyList<SlotVariantSelection> ActiveVariants() => Mode == "simple"
+        ? []
+        : GearSlot.All
+            .SelectMany(s => VariantsFor(s.Id)
+                .Select((criteria, index) => new SlotVariantSelection(s.Id, index, criteria)))
+            .Where(v => v.Criteria.Included.Count > 0 || v.Criteria.Excluded.Count > 0)
+            .ToList();
+
+    /// <summary>Weapon/offhand are the only slots that can hold several class variants.</summary>
+    public static bool CanHoldVariants(string slotId) => slotId is "weapon" or "offhand";
+
+    public void SetActiveVariant(string slotId, int index)
+    {
+        if (GearSlot.ById(slotId) is null)
+            throw new ArgumentOutOfRangeException(nameof(slotId), slotId, "unknown gear slot");
+        var variants = VariantsFor(slotId);
+        if (index < 0 || index >= variants.Count) return;
+        _activeVariant[slotId] = index;
+        Slots[slotId] = variants[index];
+        Notify();
+    }
+
+    /// <summary>Adds a class variant to weapon/offhand, or switches to it when it already exists.</summary>
+    public void AddSlotVariant(string slotId, string classId)
+    {
+        if (!CanHoldVariants(slotId))
+            throw new ArgumentOutOfRangeException(nameof(slotId), slotId, "slot does not hold class variants");
+        var variants = SlotVariants[slotId];
+        var existing = variants.FindIndex(c => string.Equals(c.ClassId, classId, StringComparison.Ordinal));
+        if (existing >= 0)
+        {
+            SetActiveVariant(slotId, existing);
+            return;
+        }
+        var crit = new SlotCriteria { ClassId = classId };
+        variants.Add(crit);
+        _activeVariant[slotId] = variants.Count - 1;
+        Slots[slotId] = crit;
+        Notify();
+    }
+
+    /// <summary>Finds or adds a variant for a reconstruction/restore path.</summary>
+    public void EnsureSlotVariant(string slotId, string classId)
+    {
+        if (GearSlot.ById(slotId) is null) return;
+        if (!CanHoldVariants(slotId))
+        {
+            SetSlotClass(slotId, classId);
+            return;
+        }
+        var variants = SlotVariants[slotId];
+        var existing = variants.FindIndex(c => string.Equals(c.ClassId, classId, StringComparison.Ordinal));
+        if (existing >= 0)
+        {
+            _activeVariant[slotId] = existing;
+            Slots[slotId] = variants[existing];
+            return;
+        }
+        var crit = new SlotCriteria { ClassId = classId };
+        variants.Add(crit);
+        _activeVariant[slotId] = variants.Count - 1;
+        Slots[slotId] = crit;
+    }
+
+    /// <summary>Removes a variant; the last remaining variant is cleared instead of removed.</summary>
+    public void RemoveSlotVariant(string slotId, int index)
+    {
+        if (!CanHoldVariants(slotId)) return;
+        var variants = SlotVariants[slotId];
+        if (index < 0 || index >= variants.Count) return;
+        if (variants.Count == 1)
+        {
+            variants[0].Included.Clear();
+            variants[0].Excluded.Clear();
+            variants[0].MatchAll = false;
+        }
+        else
+        {
+            variants.RemoveAt(index);
+            if (_activeVariant[slotId] >= variants.Count)
+                _activeVariant[slotId] = variants.Count - 1;
+        }
+        Slots[slotId] = variants[_activeVariant[slotId]];
+        Notify();
+    }
+
+    /// <summary>Copies picks from one class variant to another in the same slot.</summary>
+    public bool CopyVariantPicks(string slotId, string fromClassId, string toClassId)
+    {
+        var variants = VariantsFor(slotId);
+        var from = variants.FirstOrDefault(c => string.Equals(c.ClassId, fromClassId, StringComparison.Ordinal));
+        var to = variants.FirstOrDefault(c => string.Equals(c.ClassId, toClassId, StringComparison.Ordinal));
+        if (from is null || to is null || from.Included.Count + from.Excluded.Count == 0) return false;
+        to.Included.Clear();
+        to.Included.AddRange(from.Included);
+        to.Excluded.Clear();
+        to.Excluded.AddRange(from.Excluded);
+        to.MatchAll = from.MatchAll;
+        _activeVariant[slotId] = SlotVariants[slotId].IndexOf(to);
+        Slots[slotId] = to;
+        Notify();
+        return true;
+    }
+
+    /// <summary>Drops extra variants and clears every slot to one empty class variant.</summary>
+    public void ResetVariantSlots()
+    {
+        foreach (var slot in GearSlot.All)
+        {
+            var classId = SlotClassOrDefault(slot.Id);
+            SetDefaultVariant(slot.Id, classId.Length > 0 ? classId : DefaultClasses[slot.Id]);
+        }
+    }
+
+    /// <summary>Restore path: replaces a slot's variants and active index.</summary>
+    public void SetVariants(string slotId, IReadOnlyList<SlotCriteria> variants, int activeIndex)
+    {
+        if (GearSlot.ById(slotId) is null || variants.Count == 0) return;
+        SlotVariants[slotId] = variants.ToList();
+        _activeVariant[slotId] = Math.Clamp(activeIndex, 0, variants.Count - 1);
+        Slots[slotId] = SlotVariants[slotId][_activeVariant[slotId]];
+    }
+
     public void SetSlotClass(string slotId, string classId)
     {
         if (GearSlot.ById(slotId) is null)
             throw new ArgumentOutOfRangeException(nameof(slotId), slotId, "unknown gear slot");
+        if (CanHoldVariants(slotId))
+        {
+            var variants = SlotVariants[slotId];
+            var existing = variants.FindIndex(c => string.Equals(c.ClassId, classId, StringComparison.Ordinal));
+            if (existing >= 0)
+            {
+                SetActiveVariant(slotId, existing);
+                return;
+            }
+        }
         CriteriaFor(slotId).ClassId = classId;
+        Notify();
+    }
+
+    /// <summary>Cycles one class through the All gear item-class scope.</summary>
+    public void ToggleGlobalClassScope(string classId)
+    {
+        Global.ClassScope.Cycle(classId);
+        Notify();
+    }
+
+    /// <summary>Clears the All gear item-class scope (back to every class).</summary>
+    public void ClearGlobalClassScope()
+    {
+        if (Global.ClassScope.IsEmpty) return;
+        Global.ClassScope.Clear();
         Notify();
     }
 
@@ -512,11 +706,14 @@ public sealed class WorkbenchState
         Mode = "simple";
         FocusedSlot = null;
         Slots.Clear();
+        SlotVariants.Clear();
+        _activeVariant.Clear();
         foreach (var (slot, cls) in defaults)
-            Slots[slot] = new SlotCriteria { ClassId = cls };
+            SetDefaultVariant(slot, cls);
         Global.ClassId = "";
         Global.Included.Clear();
         Global.Excluded.Clear();
+        Global.ClassScope.Clear();
         Global.MatchAll = false;
         ExternalIncludes.Clear();
         TestItems.Clear();

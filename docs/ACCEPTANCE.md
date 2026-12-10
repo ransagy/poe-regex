@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-11-28; data refreshed from RePoE 3.30.0.4._
+_Last measured: 2026-12-10; data refreshed from RePoE 3.30.0.4._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -283,6 +283,37 @@ rerun it on a quiet host before treating it as a regression signal.
   source tags and state cues remain text/icon labeled.
 - Compact layout reviewed at 390×844 and 768×1024: search/clear/Add all,
   dialogs, paper doll, and picks remain reachable without horizontal overflow.
+
+## PoE2 class scope and per-class variants
+
+- **All gear** has a `Classes:` chip above the picker. Empty means every item
+  class; `✓` includes and `⊘` excludes, using the same glyphs as the mod
+  picker. Clicking a class cycles neutral → included → excluded → neutral;
+  clearing the last mark removes the class block entirely.
+- The chip summaries use picker language: `Any`, `N picked`, `N excluded`.
+  When an include set exists it is the scope; excluded marks outside it are
+  shown inactive and do not spend query characters.
+- The compiled class block is first: `": (…)"` for includes and `"!: (…)"`
+  for an exclusion-only scope. The shortest exact class alternation is reused
+  from the per-slot anchor optimizer.
+- The class scope survives localStorage, saved picks, share links, and the
+  snapshot validator. Old snapshots load with an empty scope.
+- **Per slot** weapon/offhand can hold several class variants. Each variant
+  has its own wanted/unwanted mods, match mode, and query group; the paper
+  doll shows total picks and an amber `+N` additional-class badge.
+- Variant tabs switch the editor; `+ Add class` adds a class (resetting to
+  the placeholder), `× Remove class` removes the active variant, and
+  `⧉ Copy picks from …` copies a populated sibling into an empty variant.
+- The combined paste groups by class, so two weapon classes with different
+  mod lists compile to one string with the appropriate class groups. The
+  per-slot query cards and the “what it matches” drawer remain available.
+- Variants round-trip through localStorage, saved picks, share links, and
+  query-string reconstruction. Snapshot v8 stores the variant list and active
+  index; v7 and older snapshots restore one variant per slot.
+- Tests: 156 core + 539 web + 56 data-build. New coverage includes the
+  class-scope compiler block, tri-state UI, snapshot/validator round-trip,
+  variant add/copy/remove, multi-class paste reconstruction, and the Home
+  variant selector.
 
 ## PWA
 

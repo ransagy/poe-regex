@@ -1,0 +1,126 @@
+@using PoeRegex.Core.Data
+@using PoeRegex.Web.Core
+@inject EngineService Engine
+
+@if (State.Mode == "simple")
+{
+    <div class="class-scope" id="class-scope">
+        <button type="button" class="class-scope-btn" id="class-scope-toggle"
+                aria-expanded="@(_open ? "true" : "false")" aria-controls="class-scope-pop"
+                @onclick="Toggle">
+            <span class="class-scope-caption">Classes:</span>
+            <span class="class-scope-summary">@Summary</span>
+            <span class="class-scope-chev" aria-hidden="true">▾</span>
+        </button>
+
+        @if (_open)
+        {
+            <div class="class-scope-backdrop" @onclick="Close"></div>
+            <div class="class-scope-pop" id="class-scope-pop" role="dialog" aria-label="Item class scope">
+                <div class="class-scope-head">
+                    <span>Item classes</span>
+                    <span class="class-scope-head-actions">
+                        <button type="button" class="link" id="class-scope-clear"
+                                disabled="@(State.Global.ClassScope.IsEmpty)"
+                                @onclick="Clear">Clear</button>
+                        <button type="button" class="link" id="class-scope-done" @onclick="Close">Done</button>
+                    </span>
+                </div>
+                <p class="class-scope-lead">
+                    Empty is every class. <b>✓</b> includes; <b>⊘</b> excludes. Includes win when both are present.
+                </p>
+                <div class="class-scope-legend" aria-hidden="true">
+                    <span class="l-add"><b>+</b> Add</span>
+                    <span class="l-pick"><b>✓</b> Picked</span>
+                    <span class="l-exc"><b>⊘</b> Excluded</span>
+                </div>
+                @foreach (var group in Groups())
+                {
+                    <div class="class-scope-group">@group.Label</div>
+                    <div class="class-scope-grid">
+                        @foreach (var cls in group.Classes)
+                        {
+                            var included = State.Global.ClassScope.IsIncluded(cls.Id);
+                            var excluded = State.Global.ClassScope.IsExcluded(cls.Id);
+                            var inactive = excluded && State.Global.ClassScope.HasIncluded;
+                            <button type="button"
+                                    class="class-scope-item @(included ? "picked" : excluded ? "excluded" : "") @(inactive ? "inactive" : "")"
+                                    id="class-scope-@cls.Id"
+                                    aria-pressed="@(included || excluded ? "true" : "false")"
+                                    aria-label="@(included ? $"{cls.Name}: included" : excluded ? $"{cls.Name}: excluded" : $"{cls.Name}: neutral")"
+                                    title="@(included ? $"Change to excluded: {cls.Name}" : excluded ? (inactive ? $"Excluded (ignored while includes are set): {cls.Name}" : $"Clear exclusion: {cls.Name}") : $"Include {cls.Name}")"
+                                    @onclick="() => State.ToggleGlobalClassScope(cls.Id)">
+                                <span class="class-scope-glyph" aria-hidden="true">@(included ? "✓" : excluded ? "⊘" : "")</span>
+                                <span class="class-scope-name">@cls.Name</span>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public required WorkbenchState State { get; set; }
+
+    private bool _open;
+
+    private void Toggle() => _open = !_open;
+    private void Close() => _open = false;
+
+    private void Clear()
+    {
+        State.ClearGlobalClassScope();
+        _open = false;
+    }
+
+    private string Summary
+    {
+        get
+        {
+            var scope = State.Global.ClassScope;
+            if (scope.IsEmpty) return "Any";
+            if (scope.HasIncluded)
+            {
+                var n = scope.Included.Count;
+                return $"{n} picked";
+            }
+            return $"{scope.Excluded.Count} excluded";
+        }
+    }
+
+    private IReadOnlyList<ClassGroup> Groups()
+    {
+        var classes = Engine.InGameClasses();
+        var weapons = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Claw", "Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword",
+            "One Hand Axe", "One Hand Mace", "Bow", "Staff", "Two Hand Sword",
+            "Two Hand Axe", "Two Hand Mace", "Quiver", "Sceptre", "Warstaff",
+            "Spear", "Crossbow", "Focus", "TrapTool", "Flail",
+        };
+        var armour = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Helmet", "Body Armour", "Gloves", "Boots", "Shield",
+        };
+        var accessories = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Belt", "Amulet", "Ring", "Talisman",
+        };
+        var groups = new List<ClassGroup>
+        {
+            new("Weapons", classes.Where(c => weapons.Contains(c.Id)).ToList()),
+            new("Armour", classes.Where(c => armour.Contains(c.Id)).ToList()),
+            new("Accessories", classes.Where(c => accessories.Contains(c.Id)).ToList()),
+        };
+        var known = new HashSet<string>(
+            groups.SelectMany(g => g.Classes.Select(c => c.Id)), StringComparer.Ordinal);
+        var other = classes.Where(c => !known.Contains(c.Id)).ToList();
+        if (other.Count > 0) groups.Add(new("Other", other));
+        return groups.Where(g => g.Classes.Count > 0).ToList();
+    }
+
+    private sealed record ClassGroup(string Label, IReadOnlyList<ItemClassEntry> Classes);
+}

@@ -55,9 +55,9 @@ public sealed record ReconstructedWorkbench(
         if (!Ok || Slots.Count == 0) return;
         state.WithSuppressedNotifications(() =>
         {
-            foreach (var slot in GearSlot.All)
-                state.ClearChips(slot.Id);
+            state.ResetVariantSlots();
             state.ClearChips(null);
+            state.ClearGlobalClassScope();
             state.SetMode(Mode);
 
             if (Mode == "simple")
@@ -72,7 +72,7 @@ public sealed record ReconstructedWorkbench(
             state.SetExternalIncludes(ExternalIncludes);
             foreach (var slot in Slots)
             {
-                state.SetSlotClass(slot.SlotId, slot.ClassId);
+                state.EnsureSlotVariant(slot.SlotId, slot.ClassId);
                 state.AddIncludes(slot.SlotId, slot.Includes);
                 state.SetMatchAll(slot.SlotId, slot.MatchAll);
                 // Exclusions are global in the string, but a slot with only

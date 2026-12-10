@@ -363,19 +363,21 @@ public sealed class EngineService
         string? itemClass = null,
         IEnumerable<string>? keywords = null,
         bool allowOverflow = false,
-        IEnumerable<IEnumerable<ModifierRequirement>>? requiredGroups = null)
+        IEnumerable<IEnumerable<ModifierRequirement>>? requiredGroups = null,
+        ClassScope? classScope = null)
     {
         var included = includes.ToList();
         var excluded = excludes.ToList();
         var keywordList = keywords?.ToList() ?? [];
         var groups = requiredGroups?
             .Select(g => (IReadOnlyList<ModifierRequirement>)g.ToList()).ToList() ?? [];
-        var key = CompileKey(included, excluded, keywordList, groups, itemClass, allowOverflow);
+        var key = CompileKey(included, excluded, keywordList, groups, itemClass, allowOverflow, classScope);
         return _compileCache.GetOrAdd(
             key,
             _ => new Lazy<CompileResult>(() => _compiler.Compile(new QuerySpecification
             {
                 ItemClass = itemClass,
+                ClassScope = classScope,
                 IncludedModifiers = included,
                 RequiredGroups = groups,
                 ExcludedModifiers = excluded,
@@ -390,14 +392,17 @@ public sealed class EngineService
         IReadOnlyList<string> keywords,
         IReadOnlyList<IReadOnlyList<ModifierRequirement>> requiredGroups,
         string? itemClass,
-        bool allowOverflow) =>
+        bool allowOverflow,
+        ClassScope? classScope) =>
         (itemClass is null ? "\0" : "\u0001" + itemClass) + "\u0001" +
         (allowOverflow ? "1" : "0") + "\u0001" +
         string.Join("\u0003", includes.Select(RequirementKey)) + "\u0004" +
         string.Join("\u0003", excludes.Select(RequirementKey)) + "\u0004" +
         string.Join("\u0003", keywords) + "\u0004" +
         string.Join("\u0005", requiredGroups.Select(
-            group => string.Join("\u0003", group.Select(RequirementKey))));
+            group => string.Join("\u0003", group.Select(RequirementKey)))) + "\u0006" +
+        string.Join("\u0003", classScope?.Included ?? []) + "\u0007" +
+        string.Join("\u0003", classScope?.Excluded ?? []);
 
     private static string RequirementKey(ModifierRequirement requirement)
     {
@@ -424,14 +429,15 @@ public sealed class EngineService
     /// <summary>Compiles picks the way a slot asks for them: one any-of block, or one block per pick when every pick is required.</summary>
     public CompileResult CompilePicks(
         IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
-        IEnumerable<string>? externalIncludes = null) =>
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null) =>
         Compile(
             matchAll ? [] : picks.SelectMany(m => m.Requirements()),
             excludes.Select(ExclusionRequirement),
             itemClass: itemClass,
             keywords: externalIncludes,
             allowOverflow: true,
-            requiredGroups: matchAll ? picks.Select(m => m.Requirements()) : null);
+            requiredGroups: matchAll ? picks.Select(m => m.Requirements()) : null,
+            classScope: classScope);
 
     /// <summary>
     /// Workbench exclusions are usually catalog mod ids, but a guide import can

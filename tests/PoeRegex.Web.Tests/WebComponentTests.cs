@@ -64,6 +64,27 @@ public class WebComponentTests
     }
 
     [Fact]
+    public void ClassScopePicker_CyclesTriStateAndSummary()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        var cut = ctx.Render<ClassScopePicker>(p => p.Add(x => x.State, state));
+
+        cut.Find("#class-scope-toggle").Click();
+        cut.Find("#class-scope-Bow").Click();
+        state.Global.ClassScope.IsIncluded("Bow").Should().BeTrue();
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("1 picked");
+
+        cut.Find("#class-scope-Bow").Click();
+        state.Global.ClassScope.IsExcluded("Bow").Should().BeTrue();
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("1 excluded");
+
+        cut.Find("#class-scope-Bow").Click();
+        state.Global.ClassScope.IsEmpty.Should().BeTrue();
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("Any");
+    }
+
+    [Fact]
     public void SearchModel_MapsSimplePicks()
     {
         var (engine, state, model) = Picked();
@@ -98,6 +119,26 @@ public class WebComponentTests
         var family = ModFamilies.Group([foreign]).Single();
         var row = cut.Find($"#pick-inc-{family.Anchor.Id}").ParentElement!;
         row.ClassList.Should().Contain("picked");
+    }
+
+    [Fact]
+    public void Home_Advanced_AddsWeaponClassVariant()
+    {
+        using var ctx = HomeContext(out _, out var state);
+        var cut = ctx.Render<Home>();
+        cut.WaitForElement("#mode-advanced");
+        cut.Find("#mode-advanced").Click();
+        cut.WaitForElement("#slot-weapon");
+        cut.Find("#slot-weapon").Click();
+        cut.WaitForElement("select.add-variant");
+
+        cut.Find("select.add-variant").Change("Bow");
+
+        state.VariantsFor("weapon").Should().HaveCount(2);
+        cut.FindAll(".slot-variant").Should().HaveCount(2);
+
+        cut.Find(".remove-variant").Click();
+        state.VariantsFor("weapon").Should().HaveCount(1);
     }
 
     [Fact]

@@ -67,25 +67,41 @@
             </div>
         }
     }
-    else if (State.Global.Included.Count > 0 ||
+    else if (!State.Global.ClassScope.IsEmpty ||
+             State.Global.Included.Count > 0 ||
              State.Global.Excluded.Any(e => !RawExclusion.IsRaw(e)))
     {
-        var blocks = Model.ScopeBlocks(null);
-        <div class="bd-sec @(blocks.Any(Model.IsHot) ? "hot" : "")" @onmouseleave="Model.Cool">
-            <div class="bd-head" @onmouseenter="() => Model.Hot(blocks)">
-                <span class="bd-name">All gear</span>
-                @if (blocks.Count > 0)
-                {
-                    <span class="bd-cost" title="@($"{Model.Cost(blocks)} characters")">@Model.Cost(blocks)</span>
-                }
-                @if (!ReadOnly)
-                {
-                    <button type="button" class="link bd-clear" id="chips-clear-global"
-                            @onclick="() => State.ClearChips(null)">Clear</button>
-                }
+        @if (Model.Anchor is { } anchor)
+        {
+            <div class="bd-sec bd-anchor @(Model.IsHot(anchor.Index) ? "hot" : "")"
+                 @onmouseenter="() => Model.Hot(anchor.Index)" @onmouseleave="Model.Cool">
+                <div class="bd-head">
+                    <span class="bd-name">@anchor.Label</span>
+                    <code class="bd-frag" title="@anchor.Text">@anchor.Text</code>
+                    <span class="bd-cost">@anchor.Cost</span>
+                </div>
             </div>
-            @PickList(null, State.Global, Engine.PlayableMods())
-        </div>
+        }
+        @if (State.Global.Included.Count > 0 ||
+             State.Global.Excluded.Any(e => !RawExclusion.IsRaw(e)))
+        {
+            var blocks = Model.ScopeBlocks(null);
+            <div class="bd-sec @(blocks.Any(Model.IsHot) ? "hot" : "")" @onmouseleave="Model.Cool">
+                <div class="bd-head" @onmouseenter="() => Model.Hot(blocks)">
+                    <span class="bd-name">All gear</span>
+                    @if (blocks.Count > 0)
+                    {
+                        <span class="bd-cost" title="@($"{Model.Cost(blocks)} characters")">@Model.Cost(blocks)</span>
+                    }
+                    @if (!ReadOnly)
+                    {
+                        <button type="button" class="link bd-clear" id="chips-clear-global"
+                                @onclick="() => State.ClearChips(null)">Clear</button>
+                    }
+                </div>
+                @PickList(null, State.Global, Engine.PlayableMods())
+            </div>
+        }
     }
     @if (State.ExternalIncludes.Count > 0 || ImportedAnyOf().Count > 0 ||
          ImportedExclusions().Count > 0)
@@ -161,7 +177,8 @@
     private bool HasPicks => State.Mode == "advanced"
         ? State.ActiveSlots().Count > 0 || State.ExternalIncludes.Count > 0 ||
           ImportedAnyOf().Count > 0 || ImportedExclusions().Count > 0
-        : State.Global.Included.Count + State.Global.Excluded.Count > 0;
+        : State.Global.Included.Count + State.Global.Excluded.Count > 0 ||
+          !State.Global.ClassScope.IsEmpty;
 
     protected override void OnParametersSet()
     {

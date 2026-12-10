@@ -27,6 +27,17 @@ public sealed class PoeRegexCompiler
         var diagnostics = new List<CompilerDiagnostic>();
         var blocks = new List<string>();
 
+        // Class scope first for the classless All gear view. The same
+        // ClassAlternation optimizer used by per-slot anchors builds the
+        // shortest exact set; an exclusion block is the complement form when
+        // only excluded classes are selected.
+        if (spec.ItemClass is null)
+            AddClassScopeBlock(spec.ClassScope, blocks, diagnostics);
+        else if (spec.ClassScope is { IsEmpty: false })
+            diagnostics.Add(new CompilerDiagnostic(
+                DiagnosticLevel.Warning, "class-scope-ignored",
+                "An item-class scope is ignored when a single item class anchor is present."));
+
         // Class anchor first: single-slot Advanced queries read with the
         // class constraint up front. The anchor is an oracle-clean
         // `Item Class:` name prefix, kept as its own quoted block.
@@ -111,6 +122,37 @@ public sealed class PoeRegexCompiler
             Limit = limit,
             Diagnostics = diagnostics,
         };
+    }
+
+    /// <summary>
+    /// Emits the All gear class scope as one quoted block. Includes are the
+    /// active scope when present; otherwise the excluded set is emitted as a
+    /// class-line exclusion. Unknown classes are diagnosed and skipped.
+    /// </summary>
+    private void AddClassScopeBlock(
+        ClassScope? scope, List<string> blocks, List<CompilerDiagnostic> diagnostics)
+    {
+        if (scope is null || scope.IsEmpty) return;
+        var included = scope.HasIncluded;
+        var requested = included ? scope.Included : scope.Excluded;
+        var known = new List<string>();
+        foreach (var classId in requested.Distinct(StringComparer.Ordinal))
+        {
+            if (_corpus.FindItemClass(classId) is null)
+            {
+                diagnostics.Add(new CompilerDiagnostic(
+                    DiagnosticLevel.Warning, "unresolved-class",
+                    $"No fingerprint available for item class '{classId}'."));
+                continue;
+            }
+            known.Add(classId);
+        }
+        if (known.Count == 0) return;
+        var term = ClassAlternation.Build(_corpus, known);
+        if (term.Length == 0) return;
+        blocks.Add(included
+            ? _corpus.Syntax.Quote(": " + term)
+            : _corpus.Syntax.FormatExclusion(": " + term));
     }
 
     /// <summary>

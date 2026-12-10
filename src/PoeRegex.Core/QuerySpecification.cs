@@ -27,6 +27,13 @@ public sealed record QuerySpecification
     /// <summary>Item class id (e.g. "Helmet"), or null to omit the class anchor.</summary>
     public string? ItemClass { get; init; }
 
+    /// <summary>
+    /// Optional all-gear item-class scope. Only used when <see cref="ItemClass"/>
+    /// is null; when it has included classes it emits an include anchor, when
+    /// it has only excluded classes it emits a class exclusion block.
+    /// </summary>
+    public ClassScope? ClassScope { get; init; }
+
     public IReadOnlyList<ModifierRequirement> IncludedModifiers { get; init; } = [];
 
     /// <summary>Each group becomes its own quoted block, so an item must match every group (any member of a group).</summary>

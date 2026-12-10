@@ -226,6 +226,10 @@ Run when the web app, shell, service worker, or data/table changed.
   ./build.sh
   ```
 
+- [ ] Smoke the new scope/variant flows: All gear class include/exclude and
+  clear; Per slot add a second weapon/offhand class, switch tabs, copy picks,
+  remove a variant, and confirm the combined paste and reload/share round-trip.
+
 - [ ] Run the PWA checks:
 
   ```sh

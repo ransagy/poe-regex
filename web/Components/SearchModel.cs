@@ -64,7 +64,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             _groups = [];
         }
         _excludeOrder = state.Mode == "advanced"
-            ? state.ActiveSlots().SelectMany(s => state.CriteriaFor(s).Excluded)
+            ? state.ActiveVariants().SelectMany(v => v.Criteria.Excluded)
                 .Concat(state.Global.Excluded).Distinct(StringComparer.Ordinal).ToList()
             : state.Global.Excluded.ToList();
         _externalOrder = state.ExternalIncludes.ToList();
@@ -94,7 +94,14 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         {
             var cost = texts[i].Length + (i > 0 ? 1 : 0);
             string role, label;
-            if (tokens[i].Excluded)
+            var classScopeBlock = !advanced && !state.Global.ClassScope.IsEmpty &&
+                i == 0 && tokens[i].Phrase.StartsWith(": ", StringComparison.Ordinal);
+            if (classScopeBlock)
+            {
+                role = "anchor";
+                label = tokens[i].Excluded ? "Excluded item classes" : "Item classes";
+            }
+            else if (tokens[i].Excluded)
             {
                 role = "exc";
                 var exc = excIndex < _excludeOrder.Count ? _excludeOrder[excIndex] : tokens[i].Phrase;
@@ -121,9 +128,12 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             else if (advanced && i - 1 < _groups.Count)
             {
                 role = "inc";
-                label = string.Join(" + ", state.ActiveSlots()
-                    .Where(s => _groups[i - 1].TargetClasses.Contains(state.SlotClassOrDefault(s), StringComparer.Ordinal))
-                    .Select(SlotLabel).Distinct());
+                label = string.Join(" + ", state.ActiveVariants()
+                    .Where(v => _groups[i - 1].TargetClasses.Contains(v.Criteria.ClassId, StringComparer.Ordinal))
+                    .Select(v => state.VariantsFor(v.SlotId).Count > 1
+                        ? $"{SlotLabel(v.SlotId)} ({v.Criteria.ClassId})"
+                        : SlotLabel(v.SlotId))
+                    .Distinct());
             }
             else
             {
@@ -132,7 +142,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             }
             _blocks.Add(new Block(i, role, texts[i], cost, label));
         }
-        Anchor = advanced ? _blocks.FirstOrDefault(b => b.Role == "anchor") : null;
+        Anchor = _blocks.FirstOrDefault(b => b.Role == "anchor");
     }
 
     private void MapBlocks()
