@@ -21,25 +21,28 @@
         var showClass = slot.Id is "weapon" or "offhand";
         var variants = State.VariantsFor(slot.Id);
         var picks = State.SlotPickCount(slot.Id);
+        var classesLabel = showClass && variants.Count > 1 ? $", {variants.Count} classes" : "";
         <div class="gear-slot @(enrolled ? "active" : "") @(focused ? "focused" : "") @(slot.Cols == 1 ? "small" : "")"
              style="@Placement(slot)">
             <button id="slot-@slot.Id" type="button" class="gear-focus"
-                    title="@slot.Label" aria-label="@(picks > 0 ? $"{slot.Label}, {picks} picked" : slot.Label)"
+                    title="@slot.Label" aria-label="@(picks > 0 ? $"{slot.Label}, {picks} picked{classesLabel}" : $"{slot.Label}{classesLabel}")"
                     aria-pressed="@(focused ? "true" : "false")"
                     @onclick="() => State.SelectSlot(slot.Id)"></button>
             @if (picks > 0)
             {
                 <span class="gear-count" aria-hidden="true">@picks</span>
             }
-            @if (showClass && variants.Count > 1)
-            {
-                <span class="gear-classes" title="@($"{variants.Count} classes")" aria-hidden="true">+@(variants.Count - 1)</span>
-            }
             @if (showClass)
             {
                 <div class="gear-stack">
                     <span class="gear-label">@slot.Label</span>
-                    <span class="gear-class">@ClassName(State.SlotClassOrDefault(slot.Id))</span>
+                    @if (variants.Count > 1)
+                    {
+                        <span class="gear-class-count"
+                              title="@string.Join(", ", variants.Select(v => ClassName(v.ClassId)))">
+                            @variants.Count classes
+                        </span>
+                    }
                 </div>
             }
             else

@@ -411,11 +411,11 @@ input:disabled { opacity: 0.5; }
     display: flex; flex-direction: column; gap: 0.05rem; align-items: stretch;
     pointer-events: none;
 }
-.gear-class {
-    font-size: 0.66rem; line-height: 1.2; text-align: center; color: var(--faint);
+.gear-class-count {
+    font-size: 0.62rem; line-height: 1.15; text-align: center; color: var(--faint);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.gear-slot.active .gear-class, .gear-slot.focused .gear-class { color: var(--muted); }
+.gear-slot.active .gear-class-count, .gear-slot.focused .gear-class-count { color: var(--muted); }
 .col-class { height: 1.9rem; font-size: 0.86rem; }
 
 /* Per-class weapon/offhand variants. */
@@ -442,16 +442,17 @@ input:disabled { opacity: 0.5; }
 .remove-variant:hover { color: var(--no); }
 
 /* All-gear item-class scope. */
-.class-scope { position: relative; flex: none; margin: 0 0 0.55rem; }
+.class-scope { position: relative; flex: none; margin: 0; align-self: center; }
 .class-scope-btn {
-    display: inline-flex; align-items: baseline; gap: 0.45rem;
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    height: 2.25rem; white-space: nowrap; max-width: 12rem;
     border: 1px solid var(--line); background: var(--surface); color: var(--muted);
-    border-radius: var(--r); padding: 0.32rem 0.65rem; font-size: 0.82rem;
+    border-radius: var(--r); padding: 0 0.65rem; font-size: 0.82rem;
 }
 .class-scope-btn:hover { border-color: var(--line-strong); color: var(--text); }
 .class-scope-btn[aria-expanded="true"] { border-color: var(--ember); color: var(--text); background: var(--ember-soft); }
-.class-scope-caption { color: var(--faint); }
-.class-scope-summary { color: var(--text); font-weight: 600; }
+.class-scope-caption { color: var(--faint); flex: none; }
+.class-scope-summary { color: var(--text); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .class-scope-chev { color: var(--muted); font-size: 0.72rem; }
 .class-scope-backdrop { position: fixed; inset: 0; z-index: 30; }
 .class-scope-pop {
@@ -500,14 +501,6 @@ input:disabled { opacity: 0.5; }
     background: var(--mod); color: var(--mod-ink); font-size: 0.68rem; font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
-.gear-classes {
-    position: absolute; top: 0.25rem; right: 0.3rem; z-index: 2; pointer-events: none;
-    min-width: 1.1rem; height: 1.1rem; padding: 0 0.3rem; border-radius: 0.55rem;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: var(--ember-soft); color: var(--ember); border: 1px solid rgba(240, 165, 65, 0.35);
-    font-size: 0.64rem; font-weight: 700; font-variant-numeric: tabular-nums;
-}
-.gear-slot.small .gear-classes { top: 0.15rem; right: 0.15rem; min-width: 0.85rem; height: 0.85rem; padding: 0 0.15rem; font-size: 0.55rem; }
 .gear-slot.small .gear-count { top: 0.15rem; left: 0.15rem; min-width: 0.85rem; height: 0.85rem; padding: 0 0.15rem; font-size: 0.58rem; }
 .gear-slot.small .gear-label { font-size: 0.62rem; }
 /* ---------- Mod picker ---------- */
@@ -531,7 +524,11 @@ input:disabled { opacity: 0.5; }
 .glyph-legend .legend-exclude b,
 .glyph-legend .legend-excluded b { color: var(--no); }
 .glyph-legend .legend-covered b { color: var(--text); }
-.search-unit { display: flex; gap: 0.5rem; flex: 1; min-width: 0; }
+.search-unit { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; }
+@container (max-width: 30rem) {
+    .class-scope-caption { display: none; }
+    .class-scope-btn { max-width: 8.5rem; padding: 0 0.5rem; }
+}
 .search-field { position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
 .search-field #mod-search { flex: 1 1 auto; min-width: 0; width: 100%; }
 .search-field.has-clear #mod-search { padding-right: 2.1rem; }

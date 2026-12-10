@@ -10,6 +10,10 @@
         @* The add-all button is the filter's right edge; it only exists
            while a filter is typed (matching every family is not a workflow). *@
         <div class="search-unit">
+            @if (Scope is null)
+            {
+                <ClassScopePicker State="State" />
+            }
             <div class="search-field @(_search.Length > 0 ? "has-clear" : "")">
                 <input id="mod-search" placeholder="@_placeholder" value="@_search"
                        @oninput="OnSearch" aria-label="Filter mods" @ref="_searchInput" />

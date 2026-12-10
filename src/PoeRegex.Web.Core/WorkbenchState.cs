@@ -237,9 +237,14 @@ public sealed class WorkbenchState
         }
     }
 
-    /// <summary>Criteria for a slot, or the global set when slot is null.</summary>
-    public SlotCriteria CriteriaFor(string? slot) =>
-        slot is null ? Global : Slots[slot];
+    /// <summary>Criteria for a slot, or the global set when slot is null. A variant index selects one class variant.</summary>
+    public SlotCriteria CriteriaFor(string? slot, int? variant = null)
+    {
+        if (slot is null) return Global;
+        if (variant is null) return Slots[slot];
+        var variants = VariantsFor(slot);
+        return variant >= 0 && variant < variants.Count ? variants[variant.Value] : Slots[slot];
+    }
 
     public void SetMode(string mode)
     {
@@ -316,6 +321,19 @@ public sealed class WorkbenchState
             throw new ArgumentOutOfRangeException(nameof(slotId), slotId, "unknown gear slot");
         var variants = VariantsFor(slotId);
         if (index < 0 || index >= variants.Count) return;
+        _activeVariant[slotId] = index;
+        Slots[slotId] = variants[index];
+        Notify();
+    }
+
+    /// <summary>Moves the advanced focus and active variant in one notification.</summary>
+    public void FocusVariant(string slotId, int index)
+    {
+        if (GearSlot.ById(slotId) is null)
+            throw new ArgumentOutOfRangeException(nameof(slotId), slotId, "unknown gear slot");
+        var variants = VariantsFor(slotId);
+        if (index < 0 || index >= variants.Count) return;
+        FocusedSlot = slotId;
         _activeVariant[slotId] = index;
         Slots[slotId] = variants[index];
         Notify();
@@ -458,12 +476,13 @@ public sealed class WorkbenchState
     public string SlotClassOrDefault(string slotId) =>
         Slots.TryGetValue(slotId, out var c) && c.ClassId.Length > 0 ? c.ClassId : "Ring";
 
-    public void AddInclude(string? slot, string modId) => AddInclude(slot, new WantedMod(modId));
+    public void AddInclude(string? slot, string modId, int? variant = null) =>
+        AddInclude(slot, new WantedMod(modId), variant);
 
     /// <summary>Adds a pick; an identical pick (anchor + names) is ignored.</summary>
-    public void AddInclude(string? slot, WantedMod pick)
+    public void AddInclude(string? slot, WantedMod pick, int? variant = null)
     {
-        var list = CriteriaFor(slot).Included;
+        var list = CriteriaFor(slot, variant).Included;
         if (!list.Any(m => m.SamePick(pick)))
             list.Add(pick);
         Notify();
@@ -474,9 +493,9 @@ public sealed class WorkbenchState
     /// matching"): one recompile/save instead of one per chip. Identical
     /// picks are ignored; returns how many were actually added.
     /// </summary>
-    public int AddIncludes(string? slot, IEnumerable<WantedMod> picks)
+    public int AddIncludes(string? slot, IEnumerable<WantedMod> picks, int? variant = null)
     {
-        var list = CriteriaFor(slot).Included;
+        var list = CriteriaFor(slot, variant).Included;
         var added = 0;
         foreach (var pick in picks)
         {
@@ -488,13 +507,14 @@ public sealed class WorkbenchState
         return added;
     }
 
-    public bool RemoveInclude(string? slot, string modId) => RemoveInclude(slot, new WantedMod(modId));
+    public bool RemoveInclude(string? slot, string modId, int? variant = null) =>
+        RemoveInclude(slot, new WantedMod(modId), variant);
 
     /// <summary>Removes the exact pick (anchor + names); a name pick and a
     /// plain pick on the same anchor are distinct entries.</summary>
-    public bool RemoveInclude(string? slot, WantedMod pick)
+    public bool RemoveInclude(string? slot, WantedMod pick, int? variant = null)
     {
-        var crit = CriteriaFor(slot);
+        var crit = CriteriaFor(slot, variant);
         var i = crit.Included.FindIndex(m => m.SamePick(pick));
         if (i < 0) return false;
         crit.Included.RemoveAt(i);
@@ -503,9 +523,9 @@ public sealed class WorkbenchState
         return true;
     }
 
-    public void SetMatchAll(string? slot, bool matchAll)
+    public void SetMatchAll(string? slot, bool matchAll, int? variant = null)
     {
-        var crit = CriteriaFor(slot);
+        var crit = CriteriaFor(slot, variant);
         var before = crit.MatchAll;
         crit.MatchAll = matchAll;
         crit.NormalizeMatchAll();
@@ -513,15 +533,15 @@ public sealed class WorkbenchState
     }
 
     /// <summary>Sets or clears a plain pick's minimum value in place, so the pick keeps its position.</summary>
-    public bool SetMinValue(string? slot, WantedMod pick, double? minValue)
+    public bool SetMinValue(string? slot, WantedMod pick, double? minValue, int? variant = null)
     {
-        var list = CriteriaFor(slot).Included;
+        var list = CriteriaFor(slot, variant).Included;
         var i = list.FindIndex(m => m.SamePick(pick));
-        return SetRange(slot, pick, minValue, i >= 0 ? list[i].MaxValue : pick.MaxValue);
+        return SetRange(slot, pick, minValue, i >= 0 ? list[i].MaxValue : pick.MaxValue, variant);
     }
 
     /// <summary>Sets or clears a plain/range pick's numeric filter in place.</summary>
-    public bool SetRange(string? slot, WantedMod pick, double? minValue, double? maxValue)
+    public bool SetRange(string? slot, WantedMod pick, double? minValue, double? maxValue, int? variant = null)
     {
         if (minValue is { } min && !WantedMod.IsValidMinValue(min)) minValue = null;
         if (maxValue is { } max && !WantedMod.IsValidMaxValue(max)) maxValue = null;
@@ -529,7 +549,7 @@ public sealed class WorkbenchState
         // swapping what the user typed.
         if (minValue is { } lo && maxValue is { } hi && lo > hi)
             minValue = maxValue = null;
-        var list = CriteriaFor(slot).Included;
+        var list = CriteriaFor(slot, variant).Included;
         var i = list.FindIndex(m => m.SamePick(pick));
         if (i < 0 || list[i].IsNamePick ||
             (list[i].MinValue == minValue && list[i].MaxValue == maxValue))
@@ -543,9 +563,9 @@ public sealed class WorkbenchState
     /// Replaces one pick in place, for example an exact affix-name pick with
     /// the equivalent range pick when a min/max is entered.
     /// </summary>
-    public bool ReplaceInclude(string? slot, WantedMod oldPick, WantedMod newPick)
+    public bool ReplaceInclude(string? slot, WantedMod oldPick, WantedMod newPick, int? variant = null)
     {
-        var list = CriteriaFor(slot).Included;
+        var list = CriteriaFor(slot, variant).Included;
         var i = list.FindIndex(m => m.SamePick(oldPick));
         if (i < 0) return false;
         var duplicate = list.FindIndex(m => m.SamePick(newPick));
@@ -562,17 +582,17 @@ public sealed class WorkbenchState
         return true;
     }
 
-    public void AddExclude(string? slot, string modId)
+    public void AddExclude(string? slot, string modId, int? variant = null)
     {
-        var list = CriteriaFor(slot).Excluded;
+        var list = CriteriaFor(slot, variant).Excluded;
         if (!list.Contains(modId, StringComparer.Ordinal))
             list.Add(modId);
         Notify();
     }
 
-    public bool RemoveExclude(string? slot, string modId)
+    public bool RemoveExclude(string? slot, string modId, int? variant = null)
     {
-        var removed = CriteriaFor(slot).Excluded.Remove(modId);
+        var removed = CriteriaFor(slot, variant).Excluded.Remove(modId);
         if (removed) Notify();
         return removed;
     }
@@ -600,9 +620,9 @@ public sealed class WorkbenchState
     }
 
     /// <summary>Clear wanted/unwanted mods for one scope (slot or global).</summary>
-    public void ClearChips(string? slot)
+    public void ClearChips(string? slot, int? variant = null)
     {
-        var c = CriteriaFor(slot);
+        var c = CriteriaFor(slot, variant);
         c.Included.Clear();
         c.Excluded.Clear();
         c.MatchAll = false;

@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-12-10; data refreshed from RePoE 3.30.0.4._
+_Last measured: 2026-12-11; data refreshed from RePoE 3.30.0.4._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -286,10 +286,11 @@ rerun it on a quiet host before treating it as a regression signal.
 
 ## PoE2 class scope and per-class variants
 
-- **All gear** has a `Classes:` chip above the picker. Empty means every item
-  class; `✓` includes and `⊘` excludes, using the same glyphs as the mod
-  picker. Clicking a class cycles neutral → included → excluded → neutral;
-  clearing the last mark removes the class block entirely.
+- **All gear** has a `Classes:` chip inside the mod search row, before the
+  text field. Empty means every item class; `✓` includes and `⊘` excludes,
+  using the same glyphs as the mod picker. Clicking a class cycles neutral →
+  included → excluded → neutral; clearing the last mark removes the class
+  block entirely.
 - The chip summaries use picker language: `Any`, `N picked`, `N excluded`.
   When an include set exists it is the scope; excluded marks outside it are
   shown inactive and do not spend query characters.
@@ -299,8 +300,12 @@ rerun it on a quiet host before treating it as a regression signal.
 - The class scope survives localStorage, saved picks, share links, and the
   snapshot validator. Old snapshots load with an empty scope.
 - **Per slot** weapon/offhand can hold several class variants. Each variant
-  has its own wanted/unwanted mods, match mode, and query group; the paper
-  doll shows total picks and an amber `+N` additional-class badge.
+  has its own wanted/unwanted mods, match mode, and query group. The paper
+  doll shows total picks and `N classes` text when more than one class is
+  selected; it does not show the active class or an amber class badge.
+- **Your picks** renders one section per selected class variant, labelled
+  `Weapon · Crossbows`, `Weapon · Bows`, etc. Header click makes that variant
+  the active picker scope; remove/min/clear actions edit that variant only.
 - Variant tabs switch the editor; `+ Add class` adds a class (resetting to
   the placeholder), `× Remove class` removes the active variant, and
   `⧉ Copy picks from …` copies a populated sibling into an empty variant.
@@ -310,10 +315,10 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 539 web + 56 data-build. New coverage includes the
-  class-scope compiler block, tri-state UI, snapshot/validator round-trip,
-  variant add/copy/remove, multi-class paste reconstruction, and the Home
-  variant selector.
+- Tests: 156 core + 543 web + 56 data-build. New coverage includes the
+  class-scope compiler block, tri-state UI, inline placement, snapshot and
+  validator round-trip, variant add/copy/remove, per-variant Your-picks
+  editing, multi-class paste reconstruction, and the Home variant selector.
 
 ## PWA
 

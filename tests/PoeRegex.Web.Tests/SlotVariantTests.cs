@@ -38,6 +38,23 @@ public class SlotVariantTests
     }
 
     [Fact]
+    public void VariantScopedMutations_OnlyTouchTheRequestedClass()
+    {
+        var state = new WorkbenchState();
+        state.AddSlotVariant("weapon", "Bow");
+        state.AddInclude("weapon", "IncreasedLife6", 0);
+        state.AddInclude("weapon", "Strength1", 1);
+        state.SetMatchAll("weapon", true, 0);
+
+        state.RemoveInclude("weapon", new WantedMod("IncreasedLife6"), 0);
+        state.VariantsFor("weapon")[0].Included.Should().BeEmpty();
+        state.VariantsFor("weapon")[1].Included.Should().ContainSingle(m => m.ModId == "Strength1");
+
+        state.ClearChips("weapon", 1);
+        state.VariantsFor("weapon")[1].Included.Should().BeEmpty();
+    }
+
+    [Fact]
     public void CopyVariantPicks_CopiesPicksAndMatchMode()
     {
         var state = new WorkbenchState();

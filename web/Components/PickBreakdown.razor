@@ -23,47 +23,51 @@
                 </div>
             </div>
         }
-        @foreach (var slot in State.ActiveSlots())
+        @foreach (var variant in State.ActiveVariants())
         {
-            var crit = State.CriteriaFor(slot);
-            var blocks = Model.ScopeBlocks(slot);
-            <div class="bd-sec @(State.FocusedSlot == slot ? "focused" : "") @(blocks.Any(Model.IsHot) ? "hot" : "")"
+            var crit = variant.Criteria;
+            var blocks = Model.ScopeBlocks(variant.SlotId, variant.Index);
+            var focused = State.FocusedSlot == variant.SlotId &&
+                          State.ActiveVariantIndex(variant.SlotId) == variant.Index;
+            var count = crit.Included.Count + crit.Excluded.Count;
+            var classLabel = Engine.Classes.FirstOrDefault(c => c.Id == crit.ClassId)?.Name ?? crit.ClassId;
+            var label = variant.SlotId is "weapon" or "offhand"
+                ? $"{SearchModel.SlotLabel(variant.SlotId)} · {classLabel}"
+                : SearchModel.SlotLabel(variant.SlotId);
+            <div class="bd-sec @(focused ? "focused" : "") @(blocks.Any(Model.IsHot) ? "hot" : "")"
                  @onmouseleave="Model.Cool">
                 <div class="bd-head" @onmouseenter="() => Model.Hot(blocks)">
                     @if (ReadOnly)
                     {
-                        <span class="bd-name">@SearchModel.SlotLabel(slot)</span>
+                        <span class="bd-name">@label</span>
                     }
                     else
                     {
-                        <button type="button" class="bd-name bd-slot" title="Edit @SearchModel.SlotLabel(slot) mods"
-                                @onclick="() => State.SelectSlot(slot)">@SearchModel.SlotLabel(slot)</button>
+                        <button type="button" class="bd-name bd-slot" title="Edit @label mods"
+                                @onclick="() => State.FocusVariant(variant.SlotId, variant.Index)">@label</button>
                     }
-                    @if (SlotSub(slot) is { } sub)
-                    {
-                        <span class="bd-sub">@sub</span>
-                    }
+                    <span class="bd-sub">@count @(count == 1 ? "pick" : "picks")</span>
                     @if (blocks.Count > 0)
                     {
-                        <span class="bd-cost" title="@CostTitle(slot, blocks)">@Model.Cost(blocks)</span>
+                        <span class="bd-cost" title="@CostTitle(variant, blocks)">@Model.Cost(blocks)</span>
                     }
                     @if (!ReadOnly)
                     {
-                        <button type="button" class="link bd-clear" id="chips-clear-@slot"
-                                @onclick="() => State.ClearChips(slot)">Clear</button>
+                        <button type="button" class="link bd-clear" id="chips-clear-@SearchModel.ScopeKey(variant.SlotId, variant.Index)"
+                                @onclick="() => State.ClearChips(variant.SlotId, variant.Index)">Clear</button>
                     }
                 </div>
-                @PickList(slot, crit, Engine.ModsForClass(State.SlotClassOrDefault(slot)))
+                @PickList(variant, crit, blocks, Engine.ModsForClass(crit.ClassId))
             </div>
         }
-        @if (State.ActiveSlots().Count > 0 &&
+        @if (State.ActiveVariants().Count > 0 &&
              State.Global.Excluded.Any(e => !RawExclusion.IsRaw(e)))
         {
             <div class="bd-sec" @onmouseleave="Model.Cool">
                 <div class="bd-head">
                     <span class="bd-name" title="Excludes from the All gear list also apply per slot">All gear</span>
                 </div>
-                @PickList(null, new SlotCriteria { Excluded = State.Global.Excluded }, Engine.PlayableMods())
+                @PickList(null, new SlotCriteria { Excluded = State.Global.Excluded }, Model.ScopeBlocks(null), Engine.PlayableMods())
             </div>
         }
     }
@@ -99,7 +103,7 @@
                                 @onclick="() => State.ClearChips(null)">Clear</button>
                     }
                 </div>
-                @PickList(null, State.Global, Engine.PlayableMods())
+                @PickList(null, State.Global, Model.ScopeBlocks(null), Engine.PlayableMods())
             </div>
         }
     }
@@ -175,7 +179,7 @@
     }
 
     private bool HasPicks => State.Mode == "advanced"
-        ? State.ActiveSlots().Count > 0 || State.ExternalIncludes.Count > 0 ||
+        ? State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0 ||
           ImportedAnyOf().Count > 0 || ImportedExclusions().Count > 0
         : State.Global.Included.Count + State.Global.Excluded.Count > 0 ||
           !State.Global.ClassScope.IsEmpty;
@@ -195,14 +199,17 @@
         if (_subscribed is not null) _subscribed.HotChanged -= Repaint;
     }
 
-    private RenderFragment PickList(string? slot, SlotCriteria crit, IReadOnlyList<ModEntry> mods) => __builder =>
+    private RenderFragment PickList(
+        SlotVariantSelection? variant, SlotCriteria crit, List<int> scopeBlocks,
+        IReadOnlyList<ModEntry> mods) => __builder =>
     {
+        var slot = variant?.SlotId;
+        var variantIndex = variant?.Index;
         var hasChips = crit.Included.Count > 0 || crit.Excluded.Count > 0;
         var union = slot is null && hasChips;
         var families = ModFamilies.CachedGroup(mods, union: union);
-        var cls = slot is null ? null : State.SlotClassOrDefault(slot);
-        var scopeKey = slot ?? "global";
-        var scopeBlocks = Model.ScopeBlocks(slot);
+        var cls = variant?.Criteria.ClassId;
+        var scopeKey = SearchModel.ScopeKey(slot, variantIndex);
         var regularIncluded = crit.Included.Where(p => !p.IsRawText).ToList();
         var familyIndex = regularIncluded.Count == 0
             ? null
@@ -217,12 +224,12 @@
                                 aria-pressed="@(crit.MatchAll ? "false" : "true")"
                                 disabled="@ReadOnly"
                                 title="Light up items with at least one of these mods"
-                                @onclick="() => State.SetMatchAll(slot, false)">Any of</button>
+                                @onclick="() => State.SetMatchAll(slot, false, variantIndex)">Any of</button>
                         <button type="button" id="logic-all-@scopeKey" class="@(crit.MatchAll ? "on" : "")"
                                 aria-pressed="@(crit.MatchAll ? "true" : "false")"
                                 disabled="@ReadOnly"
                                 title="Light up only items with every one of these mods"
-                                @onclick="() => State.SetMatchAll(slot, true)">All of</button>
+                                @onclick="() => State.SetMatchAll(slot, true, variantIndex)">All of</button>
                     </span>
                     @if (crit.MatchAll && cls is not null && Model.MergedToAny(cls))
                     {
@@ -242,7 +249,7 @@
                     var family = incMod is null ? null : familyIndex?.GetValueOrDefault(incMod.Id);
                     var tier = family?.Tiers
                         .FirstOrDefault(t => t.MemberIds.Contains(incMod!.Id));
-                    var own = Model.PickBlock(slot, inc);
+                    var own = Model.PickBlock(slot, variantIndex, inc);
                     var label = inc.IsNamePick
                         ? $"\"{inc.Names![0]}\""
                         : SearchModel.FamilyText(families, mods, inc.ModId, Engine);
@@ -357,14 +364,14 @@
                                        value="@FormatRangeValue(fullFamilyRange ? null : inc.MinValue)"
                                        title="@(busy ? "Applying the range…" : minIgnored ? "No effect at this value: this pick already matches every value" : "Only match this value or higher")"
                                        aria-label="@($"Minimum value for {label}")"
-                                       @onchange="e => SetRange(slot, inc, cls, e, min: true, family, tier)" />
+                                       @onchange="e => SetRange(slot, variantIndex, inc, cls, e, min: true, family, tier)" />
                                 <input class="bd-min @(maxIgnored ? "noop" : "") @(busy ? "working" : "")" type="number" inputmode="@mode" min="0" step="@step"
                                        id="max-@scopeKey-@ChipKey(inc)" placeholder="@(busy ? "…" : "max")" autocomplete="off"
                                        aria-busy="@(busy ? "true" : "false")"
                                        value="@FormatRangeValue(fullFamilyRange ? null : inc.MaxValue)"
                                        title="@(busy ? "Applying the range…" : maxIgnored ? "No effect at this value: this pick already matches every value" : "Only match this value or lower")"
                                        aria-label="@($"Maximum value for {label}")"
-                                       @onchange="e => SetRange(slot, inc, cls, e, min: false, family, tier)" />
+                                       @onchange="e => SetRange(slot, variantIndex, inc, cls, e, min: false, family, tier)" />
                             </span>
                         }
                         else
@@ -385,7 +392,7 @@
                         {
                             <button type="button" class="bd-x" id="chip-remove-inc-@scopeKey-@ChipKey(inc)"
                                     title="@RemoveTitle(inc, label)" aria-label="@RemoveTitle(inc, label)"
-                                    @onclick="() => State.RemoveInclude(slot, inc)">×</button>
+                                    @onclick="() => State.RemoveInclude(slot, inc, variantIndex)">×</button>
                         }
                     </li>
                 }
@@ -420,7 +427,7 @@
                         {
                             <button type="button" class="bd-x" id="chip-remove-exc-@scopeKey-@exc"
                                     title="@($"Remove {label}")" aria-label="@($"Remove {label}")"
-                                    @onclick="() => State.RemoveExclude(slot, exc)">×</button>
+                                    @onclick="() => State.RemoveExclude(slot, exc, variantIndex)">×</button>
                         }
                     </li>
                 }
@@ -429,17 +436,17 @@
     };
 
     /// <summary>Raw custom text included in the pick group (Any of), with its owning scope.</summary>
-    private IReadOnlyList<(string? Slot, WantedMod Pick)> ImportedAnyOf()
+    private IReadOnlyList<(string? Slot, int? Variant, WantedMod Pick)> ImportedAnyOf()
     {
-        var picks = new List<(string? Slot, WantedMod Pick)>();
+        var picks = new List<(string? Slot, int? Variant, WantedMod Pick)>();
         if (State.Mode == "advanced")
-            foreach (var slot in State.ActiveSlots())
-                picks.AddRange(State.CriteriaFor(slot).Included
+            foreach (var variant in State.ActiveVariants())
+                picks.AddRange(variant.Criteria.Included
                     .Where(p => p.IsRawText)
-                    .Select(p => ((string?)slot, p)));
+                    .Select(p => ((string?)variant.SlotId, (int?)variant.Index, p)));
         picks.AddRange(State.Global.Included
             .Where(p => p.IsRawText)
-            .Select(p => ((string?)null, p)));
+            .Select(p => ((string?)null, (int?)null, p)));
         return picks
             .GroupBy(p => p.Pick.ModId, StringComparer.Ordinal)
             .Select(g => g.First())
@@ -447,15 +454,15 @@
     }
 
     private bool ImportedAnyOfMatchAll =>
-        ImportedAnyOf().Any(p =>
-            (p.Slot is null ? State.Global : State.CriteriaFor(p.Slot)).MatchAll);
+        ImportedAnyOf().Any(p => State.CriteriaFor(p.Slot, p.Variant).MatchAll);
 
     /// <summary>Raw exclusions stored in the normal exclusion list, but shown in the imported group.</summary>
     private IReadOnlyList<string> ImportedExclusions()
     {
         var terms = new List<string>();
         if (State.Mode == "advanced")
-            terms.AddRange(State.ActiveSlots().SelectMany(s => State.CriteriaFor(s).Excluded));
+            terms.AddRange(State.ActiveVariants()
+                .SelectMany(v => v.Criteria.Excluded));
         terms.AddRange(State.Global.Excluded);
         return terms
             .Where(RawExclusion.IsRaw)
@@ -468,9 +475,9 @@
         State.WithSuppressedNotifications(() =>
         {
             if (State.Mode == "advanced")
-                foreach (var slot in State.ActiveSlots())
-                    if (State.CriteriaFor(slot).Excluded.Contains(exclusion, StringComparer.Ordinal))
-                        State.RemoveExclude(slot, exclusion);
+                foreach (var variant in State.ActiveVariants())
+                    if (variant.Criteria.Excluded.Contains(exclusion, StringComparer.Ordinal))
+                        State.RemoveExclude(variant.SlotId, exclusion, variant.Index);
             if (State.Global.Excluded.Contains(exclusion, StringComparer.Ordinal))
                 State.RemoveExclude(null, exclusion);
         });
@@ -480,12 +487,12 @@
     {
         State.WithSuppressedNotifications(() =>
         {
-            foreach (var (slot, pick) in ImportedAnyOf())
-                State.RemoveInclude(slot, pick);
+            foreach (var (slot, variant, pick) in ImportedAnyOf())
+                State.RemoveInclude(slot, pick, variant);
             State.SetExternalIncludes([]);
             if (State.Mode == "advanced")
-                foreach (var slot in State.ActiveSlots())
-                    State.CriteriaFor(slot).Excluded.RemoveAll(RawExclusion.IsRaw);
+                foreach (var variant in State.ActiveVariants())
+                    variant.Criteria.Excluded.RemoveAll(RawExclusion.IsRaw);
             State.Global.Excluded.RemoveAll(RawExclusion.IsRaw);
         });
     }
@@ -502,7 +509,7 @@
                 @foreach (var item in anyOf.Select((Entry, Index) => (Entry, Index)))
                 {
                     var term = RawText.Decode(item.Entry.Pick.ModId);
-                    var blocks = item.Entry.Slot is null ? Model.ScopeBlocks(null) : Model.ScopeBlocks(item.Entry.Slot);
+                    var blocks = Model.ScopeBlocks(item.Entry.Slot, item.Entry.Variant);
                     <li class="bd-row imported @(ReadOnly ? "ro" : "") @(_hotAnyOfIndex == item.Index ? "hot" : "")"
                         id="chip-import-any-@item.Index"
                         @onmouseenter="() => { _hotAnyOfIndex = item.Index; Model.Hot(blocks); }"
@@ -514,7 +521,7 @@
                             <button type="button" class="bd-x" id="chip-remove-import-any-@item.Index"
                                     title="@($"Remove custom text {term}")"
                                     aria-label="@($"Remove custom text {term}")"
-                                    @onclick="() => State.RemoveInclude(item.Entry.Slot, item.Entry.Pick)">×</button>
+                                    @onclick="() => State.RemoveInclude(item.Entry.Slot, item.Entry.Pick, item.Entry.Variant)">×</button>
                         }
                     </li>
                 }
@@ -625,7 +632,7 @@
     }
 
     private async Task SetRange(
-        string? slot, WantedMod pick, string? cls, ChangeEventArgs e, bool min,
+        string? slot, int? variant, WantedMod pick, string? cls, ChangeEventArgs e, bool min,
         ModFamily? family = null, ModTier? tier = null)
     {
         var text = e.Value?.ToString()?.Trim();
@@ -655,7 +662,7 @@
                     .ToList());
             _minBusy = pick;
             await InvokeAsync(StateHasChanged);
-            State.ReplaceInclude(slot, pick, rangePick);
+            State.ReplaceInclude(slot, pick, rangePick, variant);
             _minBusy = null;
             await InvokeAsync(StateHasChanged);
             return;
@@ -673,7 +680,7 @@
                 _minBusy = pick;
                 await InvokeAsync(StateHasChanged);
                 State.ReplaceInclude(
-                    slot, pick, rangePick with { MinValue = lo, MaxValue = hi });
+                    slot, pick, rangePick with { MinValue = lo, MaxValue = hi }, variant);
                 _minBusy = null;
                 await InvokeAsync(StateHasChanged);
                 return;
@@ -684,29 +691,27 @@
         // the first range entry never looks like a frozen input.
         _minBusy = pick;
         await InvokeAsync(StateHasChanged);
-        State.SetRange(slot, pick, lo, hi);
+        State.SetRange(slot, pick, lo, hi, variant);
         _minBusy = null;
         await InvokeAsync(StateHasChanged);
     }
 
-    private string CostTitle(string slot, List<int> blocks)
+    private string CostTitle(SlotVariantSelection variant, List<int> blocks)
     {
-        var shared = State.ActiveSlots()
-            .Where(s => s != slot && Model.ScopeBlocks(s).Intersect(blocks).Any())
-            .Select(SearchModel.SlotLabel).Distinct().ToList();
+        var current = SearchModel.ScopeKey(variant.SlotId, variant.Index);
+        var shared = State.ActiveVariants()
+            .Where(v => SearchModel.ScopeKey(v.SlotId, v.Index) != current &&
+                        Model.ScopeBlocks(v.SlotId, v.Index).Intersect(blocks).Any())
+            .Select(v => $"{SearchModel.SlotLabel(v.SlotId)} · {ClassName(v.Criteria.ClassId)}")
+            .Distinct().ToList();
         var what = blocks.Count == 1 ? "1 block" : $"{blocks.Count} blocks";
         return shared.Count == 0
             ? $"{Model.Cost(blocks)} characters in {what}"
             : $"{Model.Cost(blocks)} characters in {what}, shared with {string.Join(" and ", shared)}";
     }
 
-    /// <summary>Base class under the slot name where the slot is not 1:1 with a class.</summary>
-    private string? SlotSub(string slot)
-    {
-        if (slot is not ("weapon" or "offhand")) return null;
-        var id = State.SlotClassOrDefault(slot);
-        return Engine.Classes.FirstOrDefault(c => c.Id == id)?.Name ?? id;
-    }
+    private string ClassName(string classId) =>
+        Engine.Classes.FirstOrDefault(c => c.Id == classId)?.Name ?? classId;
 
     private static string ChipKey(WantedMod pick) => pick switch
     {

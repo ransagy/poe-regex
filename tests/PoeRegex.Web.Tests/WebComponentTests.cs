@@ -444,6 +444,78 @@ public class WebComponentTests
     }
 
     [Fact]
+    public void Home_SimpleClassScopeLivesInTheSearchRow()
+    {
+        using var ctx = HomeContext(out _, out _);
+        var cut = ctx.Render<Home>();
+        cut.WaitForElement("#mod-search");
+
+        cut.Find(".search-unit #class-scope-toggle").Should().NotBeNull();
+        cut.Find(".class-scope").ParentElement!.ClassList.Should().Contain("search-unit");
+    }
+
+    [Fact]
+    public void PaperDoll_ShowsClassCountInsteadOfActiveClassName()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.AddInclude("weapon", new WantedMod("IncreasedLife6"));
+        state.AddSlotVariant("weapon", "Bow");
+        state.AddInclude("weapon", new WantedMod("Strength1"));
+
+        var cut = ctx.Render<PaperDoll>(p => p.Add(x => x.State, state));
+
+        var slot = cut.Find("#slot-weapon").ParentElement!;
+        slot.QuerySelector(".gear-count")!.TextContent.Trim().Should().Be("2");
+        slot.QuerySelector(".gear-class-count")!.TextContent.Trim().Should().Be("2 classes");
+        slot.QuerySelector(".gear-class").Should().BeNull();
+        slot.QuerySelector(".gear-classes").Should().BeNull();
+    }
+
+    [Fact]
+    public void PickBreakdown_ShowsEveryWeaponVariantAndEditsTheRightOne()
+    {
+        using var ctx = Context();
+        var engine = ctx.Services.GetRequiredService<EngineService>();
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.AddInclude("weapon", new WantedMod("LocalIncreasedPhysicalDamagePercent1"));
+        state.AddSlotVariant("weapon", "Bow");
+        state.AddInclude("weapon", new WantedMod("LocalIncreasedAttackSpeed1"));
+        state.SetActiveVariant("weapon", 0);
+
+        var paste = engine.Combine(
+            state.ActiveVariants().Select(v =>
+                ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
+                 (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
+            []);
+        var model = new SearchModel(engine, state);
+        model.Update(null, paste);
+
+        var cut = ctx.Render<PickBreakdown>(p => p
+            .Add(x => x.Model, model)
+            .Add(x => x.State, state));
+
+        var names = cut.FindAll(".bd-name").Select(x => x.TextContent.Trim()).ToList();
+        names.Should().Contain("Weapon · Crossbows");
+        names.Should().Contain("Weapon · Bows");
+
+        var bowsHeader = cut.FindAll("button.bd-slot")
+            .First(b => b.TextContent.Contains("Bows", StringComparison.Ordinal));
+        bowsHeader.Click();
+        state.ActiveVariantIndex("weapon").Should().Be(1);
+        state.SetActiveVariant("weapon", 0);
+
+        var removeBow = cut.FindAll("button")
+            .First(b => b.Id?.StartsWith("chip-remove-inc-weapon-1", StringComparison.Ordinal) == true);
+        removeBow.Click();
+
+        state.VariantsFor("weapon")[0].Included.Should().ContainSingle();
+        state.VariantsFor("weapon")[1].Included.Should().BeEmpty();
+    }
+
+    [Fact]
     public void PaperDoll_HasNoPerSlotClearButtons()
     {
         using var ctx = Context();
