@@ -201,20 +201,19 @@ Release wwwroot, headless Chromium, cache disabled.
 
 | Action | p50 | p95 | Budget |
 |---|---:|---:|---:|
-| boot to interactive | 1427 ms | 1472 ms | < 2500 ms |
-| bulk add `++` | 37 ms | 43 ms | < 50 ms |
-| mode: advanced | 74 ms | 78 ms | < 50 ms |
-| builder open | 49 ms | 55 ms | < 50 ms |
-| 10-slot paste update | 64 ms | 78 ms | < 50 ms |
-| explain cold | 83 ms | 95 ms | < 500 ms |
-| import parse 5 items | 38 ms | 42 ms | < 100 ms |
+| boot to interactive | 1704 ms | 1750 ms | < 2500 ms |
+| bulk add `++` | 52 ms | 54 ms | < 50 ms |
+| mode: advanced | 63 ms | 97 ms | < 50 ms |
+| builder open | 51 ms | 57 ms | < 50 ms |
+| 10-slot paste update | 79 ms | 88 ms | < 50 ms |
+| explain cold | 86 ms | 106 ms | < 500 ms |
+| import parse 5 items | 48 ms | 58 ms | < 100 ms |
 
-Advanced per-slot picks: **33–133 ms** after the first cross-class range;
-the first cross-class range is **~130 ms** because it builds the class
-safety corpus. The first ring pick is **~80 ms** after a full-family union
+Advanced per-slot picks measured **35–97 ms** p50; slot focus measured
+**10–93 ms**. The first ring pick is **~77 ms** after a full-family union
 uses the table fragment instead of rebuilding the range proof; the 8-slot
 advanced query also shortened from 344 to 296 characters. Long tasks across
-the latest run: **0 over 200 ms, max ~105 ms**.
+the latest run: **0 over 200 ms, max 92 ms**.
 
 Fresh-bench first pick (both `Runner's or better` and the exact `+` on
 Sprinter's) measures **~65–68 ms p50** at 1× CPU with a **~55 ms** max long
@@ -232,18 +231,18 @@ adds ~10–35 µs and 6–25 KB; browser first/exact/up/post-first/disjoint acti
 stay within ±2.5 ms at 1× CPU and within run variance at 4×. First importing
 the resistance and added-damage forms parsed in 345–437 ms and applied in
 68–99 ms; import parse 5 items stayed at ~45 ms. The first cold advanced
-class-scoped resistance `≥` pick measured **58.5 ms p50 / 59.6 ms p95** in the
+class-scoped resistance `≥` pick measured **56.4 ms p50 / 66.9 ms p95** in the
 new web-perf action (was ~1.5 s before the plan/display fix). The tier matrix
-ran **1,691** first/middle/last tier actions with **0 errors**: exact p50
-17.3 / p95 26.3 / max 178.4 ms; `≥` p50 20.3 / p95 39.0 / max 87.1 ms. The
+ran **1,799** first/middle/last tier actions with **0 errors**: exact p50
+17.3 / p95 22.7 / max 174.5 ms; `≥` p50 19.7 / p95 37.1 / max 89.7 ms. The
 matrix gate is 500 ms.
 No action added a >200 ms long task.
 
 The PoE1 profile, lazy data loader, and game rail raised boot to about
-1.4 s, still under the 2.5 s budget. Bulk add, builder open, explain, and import are
-within their targets; mode advanced and some per-slot picks remain slightly
-over the 50 ms target, consistent with the existing per-slot variance. The
-budget is a target, not a hard failure. Compile and combine results are
+1.7 s, still under the 2.5 s budget. Explain, import, and boot are within
+their targets; bulk add, mode advanced, builder open, the 10-slot paste, and
+some per-slot picks remain slightly over the 50 ms target, consistent with
+the existing per-slot variance. The budget is a target, not a hard failure. Compile and combine results are
 cached by semantic key, one `CompactionEngine` and `PasteComposer` are
 reused per session, global display shapes come from catalog forms, the range
 proof uses unsorted proof lines, a clean literal tail narrows the proof scan,
@@ -253,13 +252,13 @@ those changes removed the 1.9 s first-pick and 0.7 s class-change long tasks.
 ### Narrow and low-end
 
 ```text
-900×1200: boot 1811 ms · bulk add 52 ms · advanced picks 50–122 ms
-          first ring pick 81 ms · explain 106 ms · import 45 ms
-          max long task 97 ms
+900×1200: boot 1719 ms · bulk add 47 ms · advanced picks 37–92 ms
+          first ring pick 77 ms · explain 90 ms · import 45 ms
+          max long task 89 ms
 
-4× CPU:   boot 7.8 s · bulk add 233 ms · advanced picks 159–488 ms
-          first ring pick 197 ms · explain 826 ms · import 182 ms
-          max long task 777 ms
+4× CPU:   boot 7.1 s · bulk add 210 ms · advanced picks 143–335 ms
+          first ring pick 178 ms · explain 721 ms · import 162 ms
+          max long task 666 ms
 ```
 
 The 4× CPU sample is three runs on the current host and is informational;
