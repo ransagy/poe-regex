@@ -2,11 +2,11 @@
   "game": "poe2",
   "export": "poe2",
   "sourceKind": "exiledata",
-  "source": "https://data.exiledata.dev/poe2/1.0.0.1",
-  "sourceVersion": "1.0.0.1",
-  "generatedAt": "2026-12-11T09:58:11.437Z",
-  "downloadedAt": "2026-12-11T10:26:54.9787870Z",
-  "dataVersion": "1.0.0.1",
+  "source": "https://data.exiledata.dev/poe2/1.0.0.2",
+  "sourceVersion": "1.0.0.2",
+  "generatedAt": "2026-12-11T13:08:12.154Z",
+  "downloadedAt": "2026-12-11T14:56:18.7742784Z",
+  "dataVersion": "1.0.0.2",
   "files": [
     {
       "path": "augments.min.json",
@@ -25,13 +25,13 @@
     },
     {
       "path": "mods.min.json",
-      "bytes": 10493533,
-      "sha256": "8e8ef79adde1ad0b64ed479103b9c092dabb98e2a7c0cfe740edd66d787e9f09"
+      "bytes": 10544343,
+      "sha256": "ffdcd65a7ea7ecfc87e2228703529b698bf88eda7c2c2efdbd1ce1c8e7967d8d"
     },
     {
       "path": "mods_by_base.min.json",
-      "bytes": 4590955,
-      "sha256": "b8c29e0582cf56b7211ffdf013b689156baaba039f807d13518dee4838669abc"
+      "bytes": 4289093,
+      "sha256": "2e2f9ee7b77f74198638e6fbf9e9a90d32432d0442a7e63f3345e2facca38a9f"
     },
     {
       "path": "stat_translations/advanced_mod_stat_descriptions.min.json",
@@ -40,8 +40,8 @@
     },
     {
       "path": "stat_translations/stat_descriptions.min.json",
-      "bytes": 3060410,
-      "sha256": "ee464b527fac0894a7a57f314a0abe31ad7e5405a1e71ce795a582994ba1d6cd"
+      "bytes": 3126264,
+      "sha256": "75c22c8f0fa09c7e8b5170d45f4b693bee3591cda372a9a12d2764291249c0d0"
     },
     {
       "path": "stat_value_handlers.min.json",
@@ -50,8 +50,8 @@
     },
     {
       "path": "stats_by_file.min.json",
-      "bytes": 10482024,
-      "sha256": "f785c07ca55f9c28e7063c4002fc019dd5f3cbaa95e52ed02882b93960ebf7d0"
+      "bytes": 10482094,
+      "sha256": "27da1b7310c69632398dd6f4069022249d7b01afb261c34aadac452bfec5cf05"
     }
   ]
 }

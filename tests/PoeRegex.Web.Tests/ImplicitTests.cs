@@ -19,14 +19,14 @@ public class ImplicitTests
         var implicitMods = Engine.PlayableMods()
             .Where(m => m.Source == "implicit")
             .ToList();
-        implicitMods.Should().HaveCount(176);
+        implicitMods.Should().HaveCount(177);
         implicitMods.Should().OnlyContain(m =>
             m.GenerationType == "implicit" && m.Classes.Count > 0);
         implicitMods
             .SelectMany(m => m.StatLines)
             .Select(sl => sl.Pattern)
             .Distinct(StringComparer.Ordinal)
-            .Should().HaveCount(156);
+            .Should().HaveCount(157);
 
         var ordinary = Engine.PlayableMods()
             .Where(m => m.Source is not ("implicit" or "augment"))

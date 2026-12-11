@@ -24,8 +24,8 @@ exports, wiki/forum/guide text, or any content under a non-permissive license.
 2. **Extraction tooling** — RePoE extracts the game files with PyPoE and the
    poe-tool-dev data schema. Neither is redistributed here.
 3. **Game-data exports** — the current PoE2 1.0 catalog comes from
-   ExileData's immutable 1.0.0.1 raw export at
-   <https://data.exiledata.dev/poe2/1.0.0.1>. ExileData publishes the same
+   ExileData's immutable 1.0.0.2 raw export at
+   <https://data.exiledata.dev/poe2/1.0.0.2>. ExileData publishes the same
    game-client files in the same shapes as RePoE. RePoE's hosted PoE2 JSON at
    <https://repoe-fork.github.io/poe2> remains the default and fallback while
    it catches up. The PoE1 normal-equipment catalog uses the root RePoE export
@@ -46,7 +46,7 @@ exports, wiki/forum/guide text, or any content under a non-permissive license.
    1,200 normal affixes, 178 base implicits, and 233 corrupted mods. The
    current PoE1 3.30.0.4 catalog uses the root RePoE export; the source-switch
    procedure is in [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). The current
-   PoE2 1.0 catalog uses ExileData `1.0.0.1`; the class changes and refresh
+   PoE2 1.0 catalog uses ExileData `1.0.0.2`; the class changes and refresh
    checklist are in [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md). The small
    `data/catalogs/poe1.mod-text-fallback.json` map supplies RePoE 3.29 text
    for 21 records where an ExileData snapshot renders text as null or
@@ -104,7 +104,7 @@ hashes. ExileData exports carry a game version and generation time, so the
 PoE2 snapshot records the selected source (`repoe` or `exiledata`), version,
 generation time, and every used file's size and SHA-256. The PoE1 snapshot
 (`data/poe1.snapshot.json`) records the same source metadata. `build` records
-the snapshot's `dataVersion` as the catalog version (PoE2 now `1.0.0.1`;
+the snapshot's `dataVersion` as the catalog version (PoE2 now `1.0.0.2`;
 PoE1 `3.30.0.4`). The RePoE audit checks the published RePoE file list, and
 `data-audit --source exiledata` checks the ExileData manifest and snapshot
 before a refresh.

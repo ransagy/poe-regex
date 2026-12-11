@@ -289,8 +289,8 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   families, all runes (including special/transformative and Legacy), Soul
   Cores, Idols, Abyssal Eyes, and bonded effects are modeled; unique-only text,
   flavour, rare names, jewels, Congealed Mist, and the socket model remain
-  unmodeled and are reported separately. The exact table has 4770 expanded
-  scopes (823 global patterns, 27 classes, 3377 class fragments, 0 unresolved).
+  unmodeled and are reported separately. The exact table has 4708 expanded
+  scopes (823 global patterns, 27 classes, 3315 class fragments, 0 unresolved).
   Regenerate with `matrix-solve`; a version mismatch fails the audit. Examples:
   `#% increased maximum Life` → `^\d.+d m.*fe$` (13), `#% increased Critical
   Damage Bonus` → `^\d.*al d.+u.$` (14), `Gain #% of Damage as Extra Fire
