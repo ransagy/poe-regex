@@ -62,8 +62,10 @@ public class FootprintTests
                      "belt", "amulet", "ring1", "ring2" })
         {
             var state = new WorkbenchState();
+            var defaultClass = state.SlotClassOrDefault(slot);
+            if (defaultClass.Length == 0) continue; // weapon/offhand start empty
             SlotClasses.AllowedFor(slot, playable)
-                .Should().Contain(state.SlotClassOrDefault(slot), "default class must fit its slot");
+                .Should().Contain(defaultClass, "default class must fit its slot");
         }
     }
 

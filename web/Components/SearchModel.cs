@@ -64,7 +64,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             _groups = [];
         }
         _excludeOrder = state.Mode == "advanced"
-            ? state.ActiveSlots().SelectMany(s => state.CriteriaFor(s).Excluded)
+            ? state.ActiveVariants().SelectMany(v => v.Criteria.Excluded)
                 .Concat(state.Global.Excluded).Distinct(StringComparer.Ordinal).ToList()
             : state.Global.Excluded.ToList();
         _externalOrder = state.ExternalIncludes.ToList();
@@ -94,7 +94,14 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         {
             var cost = texts[i].Length + (i > 0 ? 1 : 0);
             string role, label;
-            if (tokens[i].Excluded)
+            var classScopeBlock = !advanced && !state.Global.ClassScope.IsEmpty &&
+                i == 0 && tokens[i].Phrase.StartsWith(": ", StringComparison.Ordinal);
+            if (classScopeBlock)
+            {
+                role = "anchor";
+                label = tokens[i].Excluded ? "Excluded item classes" : "Item classes";
+            }
+            else if (tokens[i].Excluded)
             {
                 role = "exc";
                 var exc = excIndex < _excludeOrder.Count ? _excludeOrder[excIndex] : tokens[i].Phrase;
@@ -121,9 +128,12 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             else if (advanced && i - 1 < _groups.Count)
             {
                 role = "inc";
-                label = string.Join(" + ", state.ActiveSlots()
-                    .Where(s => _groups[i - 1].TargetClasses.Contains(state.SlotClassOrDefault(s), StringComparer.Ordinal))
-                    .Select(SlotLabel).Distinct());
+                label = string.Join(" + ", state.ActiveVariants()
+                    .Where(v => _groups[i - 1].TargetClasses.Contains(v.Criteria.ClassId, StringComparer.Ordinal))
+                    .Select(v => state.VariantsFor(v.SlotId).Count > 1
+                        ? $"{SlotLabel(v.SlotId)} ({v.Criteria.ClassId})"
+                        : SlotLabel(v.SlotId))
+                    .Distinct());
             }
             else
             {
@@ -132,7 +142,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             }
             _blocks.Add(new Block(i, role, texts[i], cost, label));
         }
-        Anchor = advanced ? _blocks.FirstOrDefault(b => b.Role == "anchor") : null;
+        Anchor = _blocks.FirstOrDefault(b => b.Role == "anchor");
     }
 
     private void MapBlocks()
@@ -142,34 +152,35 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         if (_blocks.Count == 0) return;
         if (state.Mode == "advanced")
         {
-            foreach (var slot in state.ActiveSlots())
+            foreach (var variant in state.ActiveVariants())
             {
-                var cls = state.SlotClassOrDefault(slot);
+                var cls = variant.Criteria.ClassId;
                 var indices = _groups
                     .Select((g, i) => (g, i))
                     .Where(x => x.g.TargetClasses.Contains(cls, StringComparer.Ordinal))
                     .Select(x => x.i + 1)
                     .Where(i => i < _blocks.Count && _blocks[i].Role == "inc")
                     .ToList();
-                _scopeBlocks[slot] = indices;
-                MapPicks(slot, state.CriteriaFor(slot), cls, indices);
+                _scopeBlocks[ScopeKey(variant.SlotId, variant.Index)] = indices;
+                MapPicks(variant.SlotId, variant.Index, variant.Criteria, cls, indices);
             }
         }
         else
         {
             var indices = _blocks.Where(b => b.Role == "inc").Select(b => b.Index).ToList();
             _scopeBlocks["global"] = indices;
-            MapPicks(null, state.Global, null, indices);
+            MapPicks(null, null, state.Global, null, indices);
         }
     }
 
-    private void MapPicks(string? slot, SlotCriteria crit, string? cls, List<int> indices)
+    private void MapPicks(
+        string? slot, int? variant, SlotCriteria crit, string? cls, List<int> indices)
     {
         if (!crit.MatchAll) return;
         var resolved = crit.Included.Where(p => PickFragment(p, cls) is not null).ToList();
         if (resolved.Count != indices.Count) return;
         for (var i = 0; i < resolved.Count; i++)
-            _pickBlock[(slot ?? "global", resolved[i])] = indices[i];
+            _pickBlock[(ScopeKey(slot, variant), resolved[i])] = indices[i];
     }
 
     /// <summary>
@@ -305,12 +316,22 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         return FamilyText(ModFamilies.CachedGroup(mods, union: true), mods, pick.ModId);
     }
 
+    /// <summary>Stable key for one global/slot/class-variant scope.</summary>
+    public static string ScopeKey(string? slot, int? variant = null) =>
+        slot is null ? "global" : variant is > 0 ? $"{slot}-{variant}" : slot;
+
     public List<int> ScopeBlocks(string? slot) =>
-        _scopeBlocks.TryGetValue(slot ?? "global", out var list) ? list : [];
+        ScopeBlocks(slot, slot is null ? null : state.ActiveVariantIndex(slot));
+
+    public List<int> ScopeBlocks(string? slot, int? variant) =>
+        _scopeBlocks.TryGetValue(ScopeKey(slot, variant), out var list) ? list : [];
 
     /// <summary>The block a pick owns when every pick is required; -1 when the pick shares one block.</summary>
     public int PickBlock(string? slot, WantedMod pick) =>
-        _pickBlock.TryGetValue((slot ?? "global", pick), out var i) ? i : -1;
+        PickBlock(slot, slot is null ? null : state.ActiveVariantIndex(slot), pick);
+
+    public int PickBlock(string? slot, int? variant, WantedMod pick) =>
+        _pickBlock.TryGetValue((ScopeKey(slot, variant), pick), out var i) ? i : -1;
 
     public int Cost(IEnumerable<int> indices) =>
         indices.Sum(i => i < _blocks.Count ? _blocks[i].Cost : 0);

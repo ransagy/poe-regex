@@ -156,16 +156,17 @@
                         <h2 class="col-title">@(GearSlot.ById(focus)?.Label ?? focus)</h2>
                         @if (focus is "weapon" or "offhand")
                         {
-                            <select class="col-class" id="slot-class-@focus" aria-label="@(GearSlot.ById(focus)?.Label) base class"
-                                    value="@State.SlotClassOrDefault(focus)" @onchange="e => SetClass(focus, e)">
-                                @foreach (var cls in ClassOptions(focus))
-                                {
-                                    <option value="@cls.Id">@cls.Name</option>
-                                }
-                            </select>
+                            <SlotClassMenu State="State" SlotId="@focus" Options="ClassOptions(focus).ToList()" />
                         }
                     </div>
-                    <ModPicker State="State" Scope="@focus" Mods="@RailMods" />
+                    @if ((focus is "weapon" or "offhand") && State.ActiveVariantIndex(focus) < 0)
+                    {
+                        <p class="col-empty">Choose a class to see the mods it can roll.</p>
+                    }
+                    else
+                    {
+                        <ModPicker State="State" Scope="@focus" Mods="@RailMods" />
+                    }
                 }
                 else
                 {
@@ -385,8 +386,8 @@
             }
             var current = SnapshotCodec.CaptureCriteria(State, Games.Current);
             if (string.Equals(
-                    SnapshotCodec.Encode(current),
-                    SnapshotCodec.Encode(shared),
+                    SnapshotCodec.CanonicalEncode(current),
+                    SnapshotCodec.CanonicalEncode(shared),
                     StringComparison.Ordinal))
             {
                 // An update reload can retry the same link after the restore
@@ -394,8 +395,7 @@
                 await ClearSharedFragmentAsync();
                 return;
             }
-            var hadPicks = State.Global.Included.Count + State.Global.Excluded.Count + State.ExternalIncludes.Count > 0 ||
-                           State.Slots.Values.Any(c => c.Included.Count + c.Excluded.Count > 0);
+            var hadPicks = State.HasAnyPicks();
             if (hadPicks && await BackupPicksAsync("Before shared link") == BackupOutcome.Added)
                 _savedPicksVersion++;
             if (shared.Game != Games.Current)
@@ -432,10 +432,10 @@
         try
         {
             var current = SnapshotCodec.CaptureCriteria(State, Games.Current);
-            var fingerprint = SnapshotCodec.Encode(current);
+            var fingerprint = SnapshotCodec.CanonicalEncode(current);
             var savedPicks = await Persistence.LoadSavedPicksAsync(Games.Current);
             if (savedPicks.Any(r =>
-                    string.Equals(SnapshotCodec.Encode(r.Snapshot), fingerprint, StringComparison.Ordinal)))
+                    string.Equals(SnapshotCodec.CanonicalEncode(r.Snapshot), fingerprint, StringComparison.Ordinal)))
                 return BackupOutcome.AlreadyPresent;
 
             savedPicks.Insert(0, new SavedPick(
@@ -461,8 +461,7 @@
         if (_disposed || _stale) return;
         _stale = true;
         _staleShared = shared;
-        var hadPicks = State.Global.Included.Count + State.Global.Excluded.Count + State.ExternalIncludes.Count > 0 ||
-                       State.Slots.Values.Any(c => c.Included.Count + c.Excluded.Count > 0);
+        var hadPicks = State.HasAnyPicks();
         if (hadPicks)
             _staleBackup = await BackupPicksAsync(shared
                 ? "Before shared link (other tab)"
@@ -612,17 +611,22 @@
         _paste = null;
         if (State.Mode == "simple")
         {
-            tasks.Add(CompileTask("simple", "All gear", null, State.Global));
+            tasks.Add(CompileTask("simple", "All gear", null, State.Global, State.Global.ClassScope));
         }
         else
         {
-            var active = State.ActiveSlots();
-            foreach (var s in active)
+            var active = State.ActiveVariants();
+            foreach (var variant in active)
             {
-                var crit = State.CriteriaFor(s);
-                var label = GearSlot.ById(s)?.Label ?? s;
+                var crit = variant.Criteria;
+                var label = GearSlot.ById(variant.SlotId)?.Label ?? variant.SlotId;
                 var cls = ClassName(crit.ClassId);
-                tasks.Add(CompileTask(s, string.Equals(label, cls, StringComparison.OrdinalIgnoreCase) ? label : $"{label} ({cls})", crit.ClassId, crit));
+                var title = active.Count(v => v.SlotId == variant.SlotId) > 1 ||
+                            !string.Equals(label, cls, StringComparison.OrdinalIgnoreCase)
+                    ? $"{label} ({cls})"
+                    : label;
+                var cardId = variant.Index == 0 ? variant.SlotId : $"{variant.SlotId}-{variant.Index}";
+                tasks.Add(CompileTask(cardId, title, crit.ClassId, crit));
             }
             if (active.Count > 0)
             {
@@ -630,12 +634,10 @@
                 // string with the k/N meter in its over state (allowOverflow
                 // never throws); the in-game box is the judge, not the compiler.
                 _paste = Engine.Combine(
-                    active.Select(s =>
-                    {
-                        var crit = State.CriteriaFor(s);
-                        return ($"{s} ({crit.ClassId})", crit.ClassId, (IEnumerable<WantedMod>)crit.Included, crit.MatchAll);
-                    }),
-                    active.SelectMany(s => State.CriteriaFor(s).Excluded)
+                    active.Select(v =>
+                        ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
+                         (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
+                    active.SelectMany(v => v.Criteria.Excluded)
                         .Concat(State.Global.Excluded).Distinct(StringComparer.Ordinal),
                     allowOverflow: true,
                     externalIncludes: State.ExternalIncludes);
@@ -652,8 +654,8 @@
         // an anchor-only query (no chips) stays neutral.
         var chipsPicked = State.Mode == "simple"
             ? State.Global.Included.Count > 0 || State.Global.Excluded.Count > 0 ||
-              State.ExternalIncludes.Count > 0
-            : State.ActiveSlots().Count > 0 || State.ExternalIncludes.Count > 0;
+              !State.Global.ClassScope.IsEmpty || State.ExternalIncludes.Count > 0
+            : State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0;
         _highlight = chipsPicked
             ? State.TestItems
                 .Where(item => queries.Any(q => ItemMatcher.Match(q, item.MatchLines(), Engine.Syntax).Match))
@@ -667,12 +669,14 @@
     private TestItem? SelectedItem() =>
         State.SelectedItemId is { } id ? State.TestItems.FirstOrDefault(i => i.Id == id) : null;
 
-    private TaskView CompileTask(string cardId, string title, string? itemClass, SlotCriteria crit)
+    private TaskView CompileTask(
+        string cardId, string title, string? itemClass, SlotCriteria crit,
+        ClassScope? classScope = null)
     {
         // allowOverflow: a picked string always keeps its value; over-budget
         // states render with the k/N meter instead of a placeholder.
         var result = Engine.CompilePicks(
-            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes);
+            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope);
         return new TaskView(cardId, title, itemClass, result);
     }
 
@@ -695,10 +699,12 @@
 
     private IReadOnlyList<ModEntry> BuildRailMods()
     {
+        var focus = State.FocusedSlot;
+        var focusHasClass = focus is not null && State.ActiveVariantIndex(focus) >= 0;
         var baseMods = State.Mode == "simple"
             ? Engine.PlayableMods()
-            : State.FocusedSlot is { } focus
-                ? Engine.ModsForClass(State.SlotClassOrDefault(focus))
+            : focusHasClass
+                ? Engine.ModsForClass(State.SlotClassOrDefault(focus!))
                 : [];
         if (baseMods.Count == 0) return baseMods;
 
@@ -711,8 +717,8 @@
         }
         var criteria = State.Mode == "simple"
             ? State.Global
-            : State.FocusedSlot is { } activeSlot
-                ? State.CriteriaFor(activeSlot)
+            : focusHasClass
+                ? State.CriteriaFor(focus!)
                 : null;
         if (criteria is null) return baseMods;
         foreach (var pick in criteria.Included) AddPick(pick);
@@ -724,9 +730,7 @@
             return baseMods;
         }
 
-        var scopeClass = State.FocusedSlot is { } focused
-            ? State.SlotClassOrDefault(focused)
-            : "";
+        var scopeClass = focusHasClass ? State.SlotClassOrDefault(focus!) : "";
         var key = $"{State.Mode}\u0001{State.FocusedSlot}\u0001{scopeClass}\u0001{string.Join("\u0001", ids)}";
         if (_railModsKey == key && _railMods is not null) return _railMods;
 
@@ -749,15 +753,10 @@
     {
         var playable = Engine.InGameClasses().ToList();
         var allowed = SlotClasses.AllowedFor(slotId, playable.Select(c => c.Id), Games.Current).ToHashSet();
-        var current = State.SlotClassOrDefault(slotId);
-        return playable.Where(c => allowed.Contains(c.Id) || c.Id == current);
+        var current = State.ActiveVariantIndex(slotId) >= 0 ? State.SlotClassOrDefault(slotId) : null;
+        return playable.Where(c => allowed.Contains(c.Id) || (current is not null && c.Id == current));
     }
 
-    private void SetClass(string slotId, ChangeEventArgs e)
-    {
-        if (e.Value is string id && id.Length > 0)
-            State.SetSlotClass(slotId, id);
-    }
     private async Task ResetWorkbench()
     {
         await Persistence.ClearAsync(Games.Current);

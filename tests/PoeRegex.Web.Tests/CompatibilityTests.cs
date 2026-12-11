@@ -42,7 +42,7 @@ public class CompatibilityTests
     public void CurrentSnapshots_UseTheRangeAwareSchemaVersion()
     {
         var snapshot = WorkbenchSnapshot.Capture(new WorkbenchState());
-        snapshot.Version.Should().Be(7);
+        snapshot.Version.Should().Be(8);
         SnapshotValidator.IsValid(snapshot).Should().BeTrue();
     }
 

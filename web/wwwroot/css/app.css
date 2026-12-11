@@ -411,12 +411,138 @@ input:disabled { opacity: 0.5; }
     display: flex; flex-direction: column; gap: 0.05rem; align-items: stretch;
     pointer-events: none;
 }
-.gear-class {
-    font-size: 0.66rem; line-height: 1.2; text-align: center; color: var(--faint);
+.gear-class-count {
+    font-size: 0.62rem; line-height: 1.15; text-align: center; color: var(--faint);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.gear-slot.active .gear-class, .gear-slot.focused .gear-class { color: var(--muted); }
+.gear-slot.active .gear-class-count, .gear-slot.focused .gear-class-count { color: var(--muted); }
 .col-class { height: 1.9rem; font-size: 0.86rem; }
+
+/* Per-class weapon/offhand class menu. */
+.class-menu { position: relative; flex: none; }
+.class-menu-btn {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    height: 1.9rem; max-width: 18rem; padding: 0 0.55rem;
+    border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+    border-radius: var(--r); font-size: 0.82rem;
+}
+.class-menu-btn:hover { border-color: var(--muted); background: var(--raised); }
+.class-menu-btn[aria-expanded="true"] { border-color: var(--ember); }
+.class-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.class-menu-chev { color: var(--muted); font-size: 0.72rem; }
+.class-menu .class-scope-backdrop {
+    z-index: 45; background: rgba(0, 0, 0, 0.35);
+}
+.class-menu .class-menu-pop {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: min(40rem, calc(100vh - 2rem));
+    max-height: min(40rem, calc(100dvh - 2rem));
+    overflow-y: auto; overscroll-behavior: contain; z-index: 46;
+    padding: 0.85rem 0.9rem 0.9rem;
+}
+.class-menu-pop .class-scope-head {
+    padding-bottom: 0.55rem; border-bottom: 1px solid var(--line); margin-bottom: 0.45rem;
+}
+.class-menu-pop .class-scope-head-actions .link { padding: 0.15rem 0.35rem; }
+.class-menu-pop .class-scope-group { margin: 0.55rem 0 0.2rem; }
+.class-menu-lead { margin: 0 0 0.4rem; color: var(--muted); font-size: 0.8rem; }
+.class-menu-list { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.1rem 0 0.35rem; }
+.class-menu-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 1.7rem; align-items: center;
+    border-radius: var(--r); padding: 0.1rem 0;
+}
+.class-menu-row + .class-menu-row { margin-top: 0.15rem; }
+.class-menu-row:hover { background: var(--surface); }
+.class-menu-row.active { background: var(--mod-soft); }
+.class-menu-pick {
+    display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+    border: 0; background: none; color: var(--text); padding: 0.35rem 0.4rem;
+    border-radius: var(--r); text-align: left; font-size: 0.82rem;
+}
+.class-menu-mark { width: 1.1rem; flex: none; color: var(--mod); }
+.class-menu-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.class-menu-count { margin-left: auto; color: var(--muted); font-size: 0.72rem; white-space: nowrap; }
+.class-menu-remove {
+    width: 1.6rem; height: 1.6rem; padding: 0; border: 0; border-radius: var(--r);
+    background: none; color: var(--faint); font-size: 1rem; line-height: 1;
+}
+.class-menu-remove:hover { color: var(--no); background: var(--no-soft); }
+.class-menu-add-head {
+    margin-top: 0.7rem; padding-top: 0.65rem; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;
+}
+.class-menu-add-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: 0.25rem 0.5rem; margin: 0.2rem 0 0.5rem;
+}
+.class-menu-add {
+    display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    border-radius: var(--r); padding: 0.24rem 0.35rem; text-align: left; font-size: 0.8rem;
+}
+.class-menu-add:hover { border-color: var(--line); background: var(--surface); color: var(--text); }
+.class-menu-add-glyph {
+    width: 1.35rem; height: 1.35rem; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line-strong); border-radius: 3px; color: var(--faint); font-size: 0.82rem;
+}
+.class-menu-add:hover .class-menu-add-glyph {
+    color: var(--mod); border-color: var(--mod); background: var(--mod-soft);
+}
+
+/* All-gear item-class scope. */
+.class-scope { position: relative; flex: none; margin: 0; align-self: center; }
+.class-scope-btn {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    height: 2.25rem; white-space: nowrap; max-width: 22rem;
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    border-radius: var(--r); padding: 0 0.65rem; font-size: 0.82rem;
+}
+.class-scope-btn:hover { border-color: var(--line-strong); color: var(--text); }
+.class-scope-btn[aria-expanded="true"] { border-color: var(--ember); color: var(--text); background: var(--ember-soft); }
+.class-scope-caption { color: var(--faint); flex: none; }
+.class-scope-summary { color: var(--text); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.class-scope-chev { color: var(--muted); font-size: 0.72rem; }
+.class-scope-backdrop { position: fixed; inset: 0; z-index: 30; }
+.class-scope-pop {
+    position: absolute; top: calc(100% + 0.35rem); left: 0; z-index: 31;
+    width: min(34rem, calc(100vw - 2.5rem)); max-height: min(34rem, 72vh); overflow-y: auto;
+    padding: 0.7rem 0.75rem 0.75rem; background: var(--raised);
+    border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+.class-scope-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem;
+    font-size: 0.88rem; font-weight: 600;
+}
+.class-scope-head-actions { display: inline-flex; gap: 0.6rem; font-weight: 400; }
+.class-scope-head-actions .link:disabled { color: var(--faint); cursor: default; }
+.class-scope-lead { margin: 0.35rem 0 0.25rem; color: var(--muted); font-size: 0.76rem; line-height: 1.4; }
+.class-scope-lead b { color: var(--text); }
+.class-scope-legend { display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; color: var(--muted); font-size: 0.7rem; margin: 0.3rem 0 0.4rem; }
+.class-scope-legend b { font-weight: 700; }
+.class-scope-legend .l-pick b { color: var(--mod); }
+.class-scope-legend .l-exc b { color: var(--no); }
+.class-scope-group { color: var(--muted); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; margin: 0.45rem 0 0.18rem; }
+.class-scope-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.15rem 0.45rem; }
+.class-scope-item {
+    display: flex; align-items: center; gap: 0.4rem; min-width: 0;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    border-radius: var(--r); padding: 0.24rem 0.35rem; text-align: left; font-size: 0.8rem;
+}
+.class-scope-item:hover { background: var(--surface); color: var(--text); border-color: var(--line); }
+.class-scope-glyph {
+    flex: none; width: 1.35rem; height: 1.35rem; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line-strong); border-radius: 3px; font-size: 0.82rem; line-height: 1; color: var(--faint);
+}
+.class-scope-item:not(.picked):not(.excluded):hover .class-scope-glyph::before { content: "+"; color: var(--muted); }
+.class-scope-item.picked { background: var(--mod-soft); color: var(--text); border-color: rgba(154, 166, 255, 0.28); }
+.class-scope-item.picked .class-scope-glyph { color: var(--mod); border-color: var(--mod); background: rgba(154, 166, 255, 0.1); }
+.class-scope-item.excluded { background: var(--no-soft); color: var(--text); border-color: rgba(232, 121, 100, 0.26); }
+.class-scope-item.excluded .class-scope-glyph { color: var(--no); border-color: var(--no); background: rgba(232, 121, 100, 0.1); }
+.class-scope-item.excluded.inactive { opacity: 0.55; }
+.class-scope-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gear-label { font-size: 0.72rem; line-height: 1.15; text-align: center; pointer-events: none; }
 .gear-count {
     position: absolute; top: 0.25rem; left: 0.3rem; z-index: 2; pointer-events: none;
@@ -448,7 +574,10 @@ input:disabled { opacity: 0.5; }
 .glyph-legend .legend-exclude b,
 .glyph-legend .legend-excluded b { color: var(--no); }
 .glyph-legend .legend-covered b { color: var(--text); }
-.search-unit { display: flex; gap: 0.5rem; flex: 1; min-width: 0; }
+.search-unit { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; }
+@container (max-width: 30rem) {
+    .class-scope-btn { max-width: 10.5rem; padding: 0 0.5rem; }
+}
 .search-field { position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
 .search-field #mod-search { flex: 1 1 auto; min-width: 0; width: 100%; }
 .search-field.has-clear #mod-search { padding-right: 2.1rem; }

@@ -68,6 +68,7 @@ public class ClaimTests
         var mods = Engine.ModsForClass("One Hand Mace");
         var pure = Family(mods, "LocalPhysicalDamagePercent");
         var kurgal = Family(mods, "desecrated:LocalIncreasedPhysicalDamageAttackSpeedHybrid");
+        state.SetSlotClass("weapon", "One Hand Mace");
         state.AddIncludes("weapon", [pure.Pick(), kurgal.Pick()]);
         state.AddExclude("weapon", pure.Anchor.Id);
 

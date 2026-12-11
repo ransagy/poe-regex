@@ -64,6 +64,40 @@ public class WebComponentTests
     }
 
     [Fact]
+    public void ClassScopePicker_CyclesTriStateAndSummary()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        var cut = ctx.Render<ClassScopePicker>(p => p.Add(x => x.State, state));
+
+        cut.Find("#class-scope-toggle").Click();
+        cut.Find("#class-scope-Bow").Click();
+        state.Global.ClassScope.IsIncluded("Bow").Should().BeTrue();
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("1 picked");
+
+        cut.Find("#class-scope-Bow").Click();
+        state.Global.ClassScope.IsExcluded("Bow").Should().BeTrue();
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("1 excluded");
+
+        cut.Find("#class-scope-Bow").Click();
+        state.Global.ClassScope.IsEmpty.Should().BeTrue();
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("All");
+    }
+
+    [Fact]
+    public void ClassScopePicker_SummaryCountsIncludesAndExcludes()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        state.ToggleGlobalClassScope("Bow");
+        state.ToggleGlobalClassScope("Crossbow");
+        state.ToggleGlobalClassScope("Crossbow");
+
+        var cut = ctx.Render<ClassScopePicker>(p => p.Add(x => x.State, state));
+        cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("1 picked, 1 excluded");
+    }
+
+    [Fact]
     public void SearchModel_MapsSimplePicks()
     {
         var (engine, state, model) = Picked();
@@ -98,6 +132,49 @@ public class WebComponentTests
         var family = ModFamilies.Group([foreign]).Single();
         var row = cut.Find($"#pick-inc-{family.Anchor.Id}").ParentElement!;
         row.ClassList.Should().Contain("picked");
+    }
+
+    [Fact]
+    public void Home_Advanced_AddsWeaponClassVariant()
+    {
+        using var ctx = HomeContext(out _, out var state);
+        var cut = ctx.Render<Home>();
+        cut.WaitForElement("#mode-advanced");
+        cut.Find("#mode-advanced").Click();
+        cut.WaitForElement("#slot-weapon");
+        cut.Find("#slot-weapon").Click();
+        cut.WaitForElement("#slot-class-menu-toggle");
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Select class");
+        cut.Find(".col-empty").TextContent.Should().Contain("Choose a class");
+        cut.FindAll("#mod-search").Should().BeEmpty();
+
+        cut.Find("#slot-class-menu-toggle").Click();
+        cut.Find("#slot-class-add-Bow").Click();
+
+        state.VariantsFor("weapon").Should().HaveCount(1);
+        cut.FindAll(".slot-variant").Should().BeEmpty();
+        cut.FindAll("select.add-variant").Should().BeEmpty();
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Bows (0)");
+
+        cut.Find("#slot-class-add-Crossbow").Click();
+        state.VariantsFor("weapon").Should().HaveCount(2);
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Crossbows (0)");
+
+        cut.Find("#slot-class-pick-0").Click();
+        state.ActiveVariantIndex("weapon").Should().Be(0);
+        cut.FindAll(".class-menu-pop").Should().BeEmpty("selecting a class closes the menu");
+
+        cut.Find("#slot-class-menu-toggle").Click();
+        cut.Find("#slot-class-remove-1").Click();
+        state.VariantsFor("weapon").Should().HaveCount(1);
+        cut.FindAll(".class-menu-pop").Should().NotBeEmpty("removing a class keeps the menu open");
+
+        cut.Find("#slot-class-remove-0").Click();
+        state.VariantsFor("weapon").Should().BeEmpty();
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Select class");
+        cut.Find(".class-menu-lead").TextContent.Should().Contain("No class selected");
+        cut.FindAll(".class-menu-pop").Should().NotBeEmpty("removing the last class keeps the menu open");
+        cut.FindAll("#mod-search").Should().BeEmpty();
     }
 
     [Fact]
@@ -400,6 +477,80 @@ public class WebComponentTests
         cut.Find(".game-load-title").TextContent.Should().Contain("Path of Exile");
         cut.Find(".game-load-note").TextContent.Should().Contain("catalog");
         cut.Find(".game-load-note").TextContent.Should().Contain("cached copy");
+    }
+
+    [Fact]
+    public void Home_SimpleClassScopeLivesInTheSearchRow()
+    {
+        using var ctx = HomeContext(out _, out _);
+        var cut = ctx.Render<Home>();
+        cut.WaitForElement("#mod-search");
+
+        cut.Find(".search-unit #class-scope-toggle").Should().NotBeNull();
+        cut.Find(".class-scope").ParentElement!.ClassList.Should().Contain("search-unit");
+    }
+
+    [Fact]
+    public void PaperDoll_ShowsClassCountInsteadOfActiveClassName()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
+        state.AddInclude("weapon", new WantedMod("IncreasedLife6"));
+        state.AddSlotVariant("weapon", "Bow");
+        state.AddInclude("weapon", new WantedMod("Strength1"));
+
+        var cut = ctx.Render<PaperDoll>(p => p.Add(x => x.State, state));
+
+        var slot = cut.Find("#slot-weapon").ParentElement!;
+        slot.QuerySelector(".gear-count")!.TextContent.Trim().Should().Be("2");
+        slot.QuerySelector(".gear-class-count")!.TextContent.Trim().Should().Be("2 classes");
+        slot.QuerySelector(".gear-class").Should().BeNull();
+        slot.QuerySelector(".gear-classes").Should().BeNull();
+    }
+
+    [Fact]
+    public void PickBreakdown_ShowsEveryWeaponVariantAndEditsTheRightOne()
+    {
+        using var ctx = Context();
+        var engine = ctx.Services.GetRequiredService<EngineService>();
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
+        state.AddInclude("weapon", new WantedMod("LocalIncreasedPhysicalDamagePercent1"));
+        state.AddSlotVariant("weapon", "Bow");
+        state.AddInclude("weapon", new WantedMod("LocalIncreasedAttackSpeed1"));
+        state.SetActiveVariant("weapon", 0);
+
+        var paste = engine.Combine(
+            state.ActiveVariants().Select(v =>
+                ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
+                 (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
+            []);
+        var model = new SearchModel(engine, state);
+        model.Update(null, paste);
+
+        var cut = ctx.Render<PickBreakdown>(p => p
+            .Add(x => x.Model, model)
+            .Add(x => x.State, state));
+
+        var names = cut.FindAll(".bd-name").Select(x => x.TextContent.Trim()).ToList();
+        names.Should().Contain("Weapon · Crossbows");
+        names.Should().Contain("Weapon · Bows");
+
+        var bowsHeader = cut.FindAll("button.bd-slot")
+            .First(b => b.TextContent.Contains("Bows", StringComparison.Ordinal));
+        bowsHeader.Click();
+        state.ActiveVariantIndex("weapon").Should().Be(1);
+        state.SetActiveVariant("weapon", 0);
+
+        var removeBow = cut.FindAll("button")
+            .First(b => b.Id?.StartsWith("chip-remove-inc-weapon-1", StringComparison.Ordinal) == true);
+        removeBow.Click();
+
+        state.VariantsFor("weapon")[0].Included.Should().ContainSingle();
+        state.VariantsFor("weapon")[1].Included.Should().BeEmpty();
     }
 
     [Fact]

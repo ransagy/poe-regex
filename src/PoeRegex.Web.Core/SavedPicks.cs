@@ -9,8 +9,12 @@ public sealed record SavedPick(string Name, DateTimeOffset SavedAt, WorkbenchSna
 {
     public int PickCount =>
         Snapshot.Global.Included.Count + Snapshot.Global.Excluded.Count +
+        (Snapshot.Global.ClassScope?.Included.Count ?? 0) +
+        (Snapshot.Global.ClassScope?.Excluded.Count ?? 0) +
         (Snapshot.ExternalIncludes?.Count ?? 0) +
-        Snapshot.Slots.Values.Sum(c => c.Included.Count + c.Excluded.Count);
+        (Snapshot.SlotVariants is { Count: > 0 } variants
+            ? variants.Values.SelectMany(v => v).Sum(c => c.Included.Count + c.Excluded.Count)
+            : Snapshot.Slots.Values.Sum(c => c.Included.Count + c.Excluded.Count));
 }
 
 /// <summary>Captures picks as a detached copy and packs them into a share-link fragment.</summary>
@@ -36,6 +40,24 @@ public static class SnapshotCodec
         using (var deflate = new DeflateStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
             deflate.Write(json);
         return Convert.ToBase64String(packed.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    /// <summary>
+    /// Content identity for dedup checks. Ignores the schema version and the
+    /// single-variant fields that v8 adds over v7, so a v7 share token and the
+    /// equivalent v8 workbench compare equal. Extra variants are significant.
+    /// </summary>
+    public static string CanonicalEncode(WorkbenchSnapshot snap)
+    {
+        var extraVariants = snap.SlotVariants is { } variants &&
+                            variants.Values.Any(list => list.Count > 1);
+        var normalized = snap with
+        {
+            Version = 0,
+            SlotVariants = extraVariants ? snap.SlotVariants : null,
+            ActiveVariants = extraVariants ? snap.ActiveVariants : null,
+        };
+        return Encode(normalized);
     }
 
     /// <summary>Null for anything that is not a well-formed saved pick; shared links are untrusted input.</summary>
