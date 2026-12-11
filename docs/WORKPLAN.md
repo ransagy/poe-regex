@@ -200,7 +200,7 @@ release. PoE1 is a separate game profile, not a retrofit of the PoE2 catalog.
 - Exact table: 1,584 scopes, 0 unresolved; every entry verified strict over
   the generated PoE1 foreign-line corpus.
 - Data: `data/repoe.manifest.json` classifies all 90 root-export entries;
-  `data/poe1.snapshot.json` pins the seven used inputs. The current 3.30.0.4
+  `data/poe1.snapshot.json` pins the seven used inputs. The current 3.30.0.6
   snapshot uses the root RePoE export; see
   [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md).
   `poe1-build`, `poe1-matrix`, and `poe1-status` regenerate catalog, table,
@@ -249,6 +249,11 @@ release. PoE1 is a separate game profile, not a retrofit of the PoE2 catalog.
   to 234/250, and the narrowed Ring case to 238/250 without widening the Ring.
 - STR-1 (#94): over-budget any-of groups merge with a per-class proof; PoE2
   253→183 and 325→186.
+- PoE1 3.30.0.6 refresh: RePoE's `mods.min.json` changed upstream, but the
+  normal-equipment catalog is unchanged (1,611 mods, 0 added/removed/changed),
+  so the 1,584-scope table and its 1,917-scope proof are unchanged. The
+  snapshot, catalog/table `dataVersion`, and the regenerated proof/status
+  metadata are the only shipped data changes.
 - Both-game data refresh: PoE1 moved back to the root RePoE export at
   3.30.0.4; PoE2 refreshed to the 2026-11-25 snapshot. Catalogs, corpora,
   exact tables, proofs, status, and the lazy PoE1 web payload were regenerated

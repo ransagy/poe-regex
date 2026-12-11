@@ -1,6 +1,6 @@
 {
   "Game": "poe1",
-  "DataVersion": "3.30.0.4",
+  "DataVersion": "3.30.0.6",
   "TargetModel": "advanced-ranges-v1",
   "Global": {
     "Has \u0001 Abyssal Socket": ".aby",

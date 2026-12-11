@@ -7,8 +7,13 @@ have to wait for the primary to catch up.
 ## Current state
 
 - **Primary:** [RePoE](https://repoe-fork.github.io) (`poe1.html`).
-  - Current dataset: **poe1 3.30.0.4**, generated 2026-11-25T13:16:06Z.
+  - Current dataset: **poe1 3.30.0.6**, generated 2026-12-11T16:44:08Z.
   - Used for the shipped 3.30 catalog.
+  - The 3.30.0.6 refresh changed upstream `mods.min.json`, but the
+    normal-equipment catalog diff is empty (0 mods added, removed, or
+    changed). The exact table and all shipped counts are unchanged; only the
+    snapshot, catalog `dataVersion`, and regenerated proof/status metadata
+    moved.
 - **Secondary:** [ExileData](https://exiledata.dev), documentation at
   <https://docs.exiledata.dev>.
   - Last observed dataset: **poe1 3.30.0.2**, generated 2026-11-15T08:20:46Z.
@@ -18,7 +23,7 @@ have to wait for the primary to catch up.
 - **Snapshot:** `data/poe1.snapshot.json` records the actual source:
   - `sourceKind`: `repoe` or `exiledata`
   - `source`, `sourceVersion`, `generatedAt`, `downloadedAt`
-  - `dataVersion` (the game patch, e.g. `3.30.0.4`)
+  - `dataVersion` (the game patch, e.g. `3.30.0.6`)
   - the used files with sizes and SHA-256 checksums.
 
 The PoE1 builder reads four raw files: `base_items.min.json`,

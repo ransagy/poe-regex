@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-12-11; PoE2 from ExileData 1.0.0.2, PoE1 from RePoE 3.30.0.4._
+_Last measured: 2026-12-11; PoE2 from ExileData 1.0.0.2, PoE1 from RePoE 3.30.0.6._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -9,7 +9,10 @@ sequence is in [`RELEASE-PREP.md`](RELEASE-PREP.md).
 ## PoE1 MVP evidence
 
 Measured on the PoE1 MVP branch (2026-11-13), shipping with the PoE1 3.30
-update; the current catalog is sourced from RePoE 3.30.0.4 (2026-11-25):
+update; the current catalog is sourced from RePoE 3.30.0.6 (2026-12-11).
+The 3.30.0.6 upstream `mods.min.json` changed, but the normal-equipment
+catalog diff is empty (0 mods added, removed, or changed), so the shipped
+counts and exact table are unchanged from 3.30.0.4:
 
 - Catalog: 23 equipment classes, 1,611 mods (1,200 normal, 178 implicit, 233
   corrupted).
@@ -23,7 +26,7 @@ update; the current catalog is sourced from RePoE 3.30.0.4 (2026-11-25):
   Class anchors are at least two characters, and `Gloves` uses `Gl`.
 - Import audit: every PoE1 catalog mod/class/display form maps back to its
   source mod (18,666 forms, 0 failures).
-- Tests: 150 core + 524 web + 56 data-build pass.
+- Tests: 156 core + 576 web + 57 data-build pass.
 - Compatibility: previous-release PoE1/PoE2 saved picks, share tokens, and
   query-string fixtures load; retired PoE1 ids are dropped with a notice and
   are never compiled as internal-id literals.
@@ -36,8 +39,13 @@ update; the current catalog is sourced from RePoE 3.30.0.4 (2026-11-25):
 - PWA: service worker activates, manifest/installability checks pass, and the
   shell boots offline (69 precached entries; PoE1 data is cached on first
   switch).
-- Perf at 1920×1080: boot p50 1265 ms / p95 1333 ms (budget 2500 ms); long
-  tasks 14 over 50 ms, 0 over 200 ms, max 91 ms.
+- Perf at 1920×1080 (5 runs): boot p50 1985 ms / p95 2193 ms (budget 2500
+  ms); long tasks 76 over 50 ms, 0 over 200 ms, max 117 ms. The same-host
+  `main` baseline measured boot p50 1953 ms / p95 2048 ms, so the boot
+  difference is within host noise (one earlier run measured p50 2247 ms and
+  is recorded as an outlier). The tier matrix ran 1,649 actions with 0 errors
+  and a worst action of 213 ms (limit 500 ms); exact p95 28.2 ms, “≥” p95
+  45.5 ms.
 
 ## PoE2 tier ranges (prototype)
 

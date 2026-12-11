@@ -100,7 +100,7 @@ public class Poe1DataValidityTests
         var catalog = new FileCatalogSource(
             Path.Combine(root, "data", "catalogs", "poe1.catalog.json")).Load();
 
-        catalog.DataVersion.Should().Be("3.30.0.4");
+        catalog.DataVersion.Should().Be("3.30.0.6");
 
         string Line(string id) =>
             catalog.Mods.Single(m => m.Id == id).StatLines[0].Line;

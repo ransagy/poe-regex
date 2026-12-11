@@ -35,7 +35,7 @@ mapped export and is classified `known-unused` in the manifest.
 The PoE1 root export publishes generated index pages (`poe1.html`) rather than
 a browsable directory tree; `data-audit` reads that index. All 90 entries are
 classified (`used`, `known-unused`, or `not-relevant`). The current PoE1
-3.30.0.4 snapshot pins all seven `used` files; the builder reads four of them.
+3.30.0.6 snapshot pins all seven `used` files; the builder reads four of them.
 
 ### Secondary source
 
