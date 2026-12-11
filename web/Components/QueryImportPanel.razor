@@ -396,7 +396,8 @@
         WorkbenchSnapshot.RestoreCriteria(
             preview, WorkbenchSnapshot.Capture(State),
             id => Engine.FindMod(id) is not null,
-            Engine.IsKnownExclusion);
+            Engine.IsKnownExclusion,
+            Engine.HasClass);
         result.ApplyTo(preview);
         _previewState = preview;
         _previewModel = new SearchModel(Engine, preview);

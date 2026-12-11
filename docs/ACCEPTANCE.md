@@ -325,12 +325,13 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 563 web + 56 data-build. New coverage includes the
+- Tests: 156 core + 576 web + 57 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste
-  reconstruction, the Home class menu, and the 1.0 shield-class metadata
-  preparation.
+  reconstruction, the Home class menu, 1.0 shield/sword class metadata,
+  legacy Shield snapshot/class-scope migration, and the ExileData target-map
+  audit.
 
 ## PWA
 

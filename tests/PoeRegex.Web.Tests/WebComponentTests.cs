@@ -92,8 +92,8 @@ public class WebComponentTests
         var state = new WorkbenchState();
         List<ItemClassEntry> options =
         [
-            new() { Id = "Tower Shield", Name = "Tower Shields", BaseFingerprint = "Tower Sh" },
-            new() { Id = "Crest Shield", Name = "Crest Shields", BaseFingerprint = "Crest Sh" },
+            new() { Id = "TowerShield", Name = "Tower Shields", BaseFingerprint = "Tower Sh" },
+            new() { Id = "CrestShield", Name = "Crest Shields", BaseFingerprint = "Crest Sh" },
             new() { Id = "Targe", Name = "Targes", BaseFingerprint = "Targe" },
             new() { Id = "Traps", Name = "Traps", BaseFingerprint = "Traps" },
         ];

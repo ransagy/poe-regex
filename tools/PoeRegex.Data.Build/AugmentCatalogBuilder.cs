@@ -210,8 +210,10 @@ public static class AugmentCatalogBuilder
     /// </summary>
     internal static Dictionary<string, HashSet<string>> BuildTargetMap(
         IReadOnlyDictionary<string, RePoESchema.BaseItem> baseItems,
-        IReadOnlyDictionary<string, RePoESchema.ItemClass> itemClasses)
+        IReadOnlyDictionary<string, RePoESchema.ItemClass> itemClasses,
+        Func<string, bool>? isInGame = null)
     {
+        var inGame = isInGame ?? GameItemClasses.IsInGame;
         var classTags = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var released = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (_, item) in baseItems)
@@ -220,7 +222,7 @@ public static class AugmentCatalogBuilder
                 continue;
             if (string.IsNullOrWhiteSpace(item.ItemClass)) continue;
             if (!itemClasses.ContainsKey(item.ItemClass)) continue;
-            if (!GameItemClasses.IsInGame(item.ItemClass)) continue;
+            if (!inGame(item.ItemClass)) continue;
             released.Add(item.ItemClass);
             if (!classTags.TryGetValue(item.ItemClass, out var tags))
             {
@@ -250,6 +252,24 @@ public static class AugmentCatalogBuilder
             .Where(cls => !caster.Contains(cls))
             .ToHashSet(StringComparer.Ordinal);
 
+        // 1.0 split "Shield" into Tower/Crest/Targe. Bucklers are the
+        // parrying shields; the other shield classes are the armoured ones.
+        var allShields = classTags
+            .Where(kv => kv.Value.Contains("shield"))
+            .Select(kv => kv.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var bucklers = classTags
+            .Where(kv => kv.Value.Contains("buckler"))
+            .Select(kv => kv.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var armouredShields = allShields
+            .Where(cls => !bucklers.Contains(cls))
+            .ToHashSet(StringComparer.Ordinal);
+        var swords = classTags
+            .Where(kv => kv.Value.Contains("sword"))
+            .Select(kv => kv.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
         var map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
         {
             ["Armour"] = armour,
@@ -257,8 +277,11 @@ public static class AugmentCatalogBuilder
             ["Wand or Staff"] = wandOrStaff,
             ["Weapon"] = weapons,
             ["All Equipment"] = weapons.Concat(armour).ToHashSet(StringComparer.Ordinal),
-            ["Shields"] = new HashSet<string>(["Shield"], StringComparer.Ordinal),
-            ["Shields and Bucklers"] = new HashSet<string>(["Shield", "Buckler"], StringComparer.Ordinal),
+            ["Shields"] = armouredShields,
+            ["Other Shields"] = armouredShields,
+            ["Parrying Shields"] = bucklers,
+            ["Shields and Bucklers"] = allShields,
+            ["Sword"] = swords,
             ["Caster Weapon"] = caster,
         };
 

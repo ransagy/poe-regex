@@ -101,7 +101,8 @@ public sealed class GameSession(
                 RemovedPicks = WorkbenchSnapshot.Restore(
                     state, saved,
                     id => engine.FindMod(id) is not null,
-                    engine.IsKnownExclusion);
+                    engine.IsKnownExclusion,
+                    engine.HasClass);
                 if (RemovedPicks.Count > 0)
                     await persistence.SaveAsync(Capture(), Current);
             }

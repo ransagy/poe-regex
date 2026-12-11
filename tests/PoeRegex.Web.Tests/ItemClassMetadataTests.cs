@@ -8,9 +8,12 @@ public class ItemClassMetadataTests
     [Theory]
     [InlineData("Shield")]
     [InlineData("tower shield")]
+    [InlineData("Tower Shield")]
     [InlineData("Tower Shields")]
+    [InlineData("TowerShield")]
     [InlineData("Crest Shield")]
     [InlineData("Crest Shields")]
+    [InlineData("CrestShield")]
     [InlineData("Targe")]
     [InlineData("Targes")]
     public void ShieldClasses_AreRecognized(string classId) =>
@@ -28,13 +31,13 @@ public class ItemClassMetadataTests
     {
         string[] classes =
         [
-            "Tower Shield", "Crest Shield", "Targe", "Shield",
+            "TowerShield", "CrestShield", "Targe", "Shield",
             "One Hand Mace", "Quiver", "Crossbow",
         ];
 
         SlotClasses.AllowedFor("weapon", classes, "poe1")
             .Should().Equal(["One Hand Mace"]);
         SlotClasses.AllowedFor("offhand", classes, "poe1")
-            .Should().Contain(["Tower Shield", "Crest Shield", "Targe", "Shield"]);
+            .Should().Contain(["TowerShield", "CrestShield", "Targe", "Shield"]);
     }
 }

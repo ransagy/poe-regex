@@ -64,6 +64,68 @@ public class AugmentCatalogTests
     }
 
     [Fact]
+    public void OnePointZeroShieldAndSwordTargetsUseTheSplitClasses()
+    {
+        static RePoESchema.ItemClass Cls(string name) => new() { Name = name };
+        var classes = new Dictionary<string, RePoESchema.ItemClass>(StringComparer.Ordinal)
+        {
+            ["TowerShield"] = Cls("Tower Shields"),
+            ["CrestShield"] = Cls("Crest Shields"),
+            ["Targe"] = Cls("Targes"),
+            ["Buckler"] = Cls("Bucklers"),
+            ["One Hand Sword"] = Cls("One Hand Swords"),
+            ["Two Hand Sword"] = Cls("Two Hand Swords"),
+            ["Dagger"] = Cls("Daggers"),
+            ["TrapTool"] = Cls("Traps"),
+            ["Claw"] = Cls("Claws"),
+            ["Flail"] = Cls("Flails"),
+            ["One Hand Axe"] = Cls("One Hand Axes"),
+            ["Two Hand Axe"] = Cls("Two Hand Axes"),
+        };
+        static RePoESchema.BaseItem Base(string cls, params string[] tags) => new()
+        {
+            ItemClass = cls,
+            Name = cls + " base",
+            ReleaseState = "released",
+            Tags = [.. tags],
+            Domain = "item",
+        };
+        var bases = new Dictionary<string, RePoESchema.BaseItem>(StringComparer.Ordinal)
+        {
+            ["tower"] = Base("TowerShield", "str_armour", "shield", "armour"),
+            ["crest"] = Base("CrestShield", "str_int_armour", "shield", "armour"),
+            ["targe"] = Base("Targe", "str_dex_armour", "shield", "armour"),
+            ["buckler"] = Base("Buckler", "dex_armour", "buckler", "shield", "armour"),
+            ["one_sword"] = Base("One Hand Sword", "sword", "one_hand_weapon", "weapon"),
+            ["two_sword"] = Base("Two Hand Sword", "sword", "two_hand_weapon", "weapon"),
+            ["dagger"] = Base("Dagger", "dagger", "one_hand_weapon", "weapon"),
+            ["trap"] = Base("TrapTool", "trap", "two_hand_weapon", "weapon"),
+            ["claw"] = Base("Claw", "claw", "one_hand_weapon", "weapon"),
+            ["flail"] = Base("Flail", "flail", "one_hand_weapon", "weapon"),
+            ["one_axe"] = Base("One Hand Axe", "axe", "one_hand_weapon", "weapon"),
+            ["two_axe"] = Base("Two Hand Axe", "axe", "two_hand_weapon", "weapon"),
+        };
+
+        bool InGame(string id) =>
+            id is not ("Claw" or "Flail" or "One Hand Axe" or "Two Hand Axe");
+        var targets = AugmentCatalogBuilder.BuildTargetMap(bases, classes, InGame);
+
+        var armoured = new[] { "TowerShield", "CrestShield", "Targe" };
+        targets["Shields"].Should().BeEquivalentTo(armoured);
+        targets["Other Shields"].Should().BeEquivalentTo(armoured);
+        targets["Parrying Shields"].Should().BeEquivalentTo(["Buckler"]);
+        targets["Shields and Bucklers"].Should().BeEquivalentTo(
+            armoured.Concat(["Buckler"]));
+        targets["Sword"].Should().BeEquivalentTo(["One Hand Sword", "Two Hand Sword"]);
+        targets["Weapon"].Should().Contain([
+            "One Hand Sword", "Two Hand Sword", "Dagger", "TrapTool"]);
+        targets["Weapon"].Should().NotContain([
+            "TowerShield", "CrestShield", "Targe", "Buckler",
+            "Claw", "Flail", "One Hand Axe", "Two Hand Axe"]);
+        targets["Armour"].Should().Contain(armoured.Concat(["Buckler"]));
+    }
+
+    [Fact]
     public void Build_EmitsOnlyEnabledTypesAndBondedRows()
     {
         if (!RawAvailable(out var raw)) return;

@@ -184,7 +184,8 @@
         var removed = WorkbenchSnapshot.RestoreCriteria(
             State, savedPick.Snapshot,
             id => Engine.FindMod(id) is not null,
-            Engine.IsKnownExclusion);
+            Engine.IsKnownExclusion,
+            Engine.HasClass);
         _undo = new UndoStep($"Loaded “{savedPick.Name}”.", _savedPicks.ToList(), before);
         _loadNotice = removed.Count == 0
             ? null
@@ -208,7 +209,8 @@
             WorkbenchSnapshot.RestoreCriteria(
                 State, picks,
                 id => Engine.FindMod(id) is not null,
-                Engine.IsKnownExclusion);
+                Engine.IsKnownExclusion,
+                Engine.HasClass);
         _savedPicks = _undo.SavedPicks;
         await Persistence.SaveSavedPicksAsync(_savedPicks, Games.Current);
         if (!_disposed) _undo = null;

@@ -627,8 +627,19 @@ public static class Program
         return 0;
     }
 
-    private static int Fetch(string[] args) =>
-        FetchGame("poe2", "data/raw/poe2", "data/repoe.snapshot.json", args);
+    private static int Fetch(string[] args)
+    {
+        var opts = ParseOptions(args);
+        var source = GetValue(opts, "--source", "repoe").Trim().ToLowerInvariant();
+        return source switch
+        {
+            "repoe" => FetchGame(
+                "poe2", "data/raw/poe2", "data/repoe.snapshot.json", args),
+            "exiledata" => FetchExileData(
+                "poe2", "data/raw/poe2", "data/repoe.snapshot.json", args),
+            _ => UnknownSource("poe2", source),
+        };
+    }
 
     private static int Poe1Fetch(string[] args)
     {
@@ -640,14 +651,14 @@ public static class Program
                 "poe1", "data/raw/poe1", "data/poe1.snapshot.json", args),
             "exiledata" => FetchExileData(
                 "poe1", "data/raw/poe1", "data/poe1.snapshot.json", args),
-            _ => UnknownPoe1Source(source),
+            _ => UnknownSource("poe1", source),
         };
     }
 
-    private static int UnknownPoe1Source(string source)
+    private static int UnknownSource(string game, string source)
     {
         Console.Error.WriteLine(
-            $"unknown PoE1 source '{source}' (expected repoe or exiledata)");
+            $"unknown {game} source '{source}' (expected repoe or exiledata)");
         return 2;
     }
 
@@ -764,7 +775,7 @@ public static class Program
     }
 
     /// <summary>
-    /// Fetch the PoE1 raw inputs from ExileData's immutable per-patch export.
+    /// Fetch the raw inputs from ExileData's immutable per-patch export.
     /// ExileData publishes the same game-client files as RePoE in the same
     /// shapes; it is used as a secondary source when RePoE lags a patch.
     /// </summary>
@@ -816,16 +827,10 @@ public static class Program
                     minFiles[path] = (bytes, sha);
             }
 
-            // The PoE1 catalog builder reads these four files. Stats and
-            // stat_translations are not needed because PoE1 mods already
-            // carry rendered text.
-            var files = new[]
-            {
-                "base_items.min.json",
-                "mods.min.json",
-                "mods_by_base.min.json",
-                "item_classes.min.json",
-            };
+            // PoE1 mods already carry rendered text, so its builder reads
+            // only these four files. The PoE2 builder needs the stat
+            // descriptions and value handlers to render mod lines.
+            var files = DataAudit.ExileDataFiles(game);
 
             Directory.CreateDirectory(outDir);
             var snapshotFiles = new List<(string Path, long Bytes, string Sha256)>();

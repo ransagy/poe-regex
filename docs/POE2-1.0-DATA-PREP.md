@@ -2,83 +2,114 @@
 
 _Last checked: 2026-12-11._
 
-The 1.0.0 patch notes and the Full Release Item Filter Information are out, but
-the RePoE and ExileData PoE2 datasets are still `0.5.5.10`. Treat 1.0 item
-classes as pending until the catalog carries released bases for them.
+ExileData now publishes the full `1.0.0.1` PoE2 export; RePoE is still on
+`0.5.5.10`. The catalog will be built from ExileData first and can move back
+to RePoE when that export catches up.
 
 ## Sources
 
 - Patch notes: <https://pathofexile2.com/community/post/683>
 - Full Release Item Filter Information:
   <https://pathofexile2.com/news/1420>
+- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.1/>
 - Passive tree export 1.0.0:
   <https://github.com/grindinggear/poe2-skilltree-export/releases/tag/1.0.0>
 - RePoE PoE2 export: <https://repoe-fork.github.io/poe2/>
-- ExileData PoE2 export: <https://data.exiledata.dev/poe2/>
 
 The passive tree export is not consumed by this app; it is recorded here for
-future build-planner work only.
+future build-planner work only. The item filter post is the class/base
+cross-check for the catalog refresh.
 
 ## Confirmed item-class changes
 
 - **Shield** splits into **Tower Shields**, **Crest Shields**, and **Targes**.
-  Bucklers stay separate. All four are still shields for gameplay and offhand
-  slot purposes.
-- New released gear classes: **One Hand Swords**, **Two Hand Swords**,
-  **Daggers**, and **Traps**. The raw export already carries singular ids such
-  as `One Hand Sword`, `Two Hand Sword`, `Dagger`, and `TrapTool`; the catalog
-  currently has no released bases for them, so they remain gated.
+  Raw catalog ids are `TowerShield`, `CrestShield`, and `Targe`. Bucklers stay
+  separate. All four are still shields for gameplay and offhand purposes.
+- Four gated classes are now in game: **Dagger**, **One Hand Sword**,
+  **Two Hand Sword**, and **TrapTool** (displayed as Traps).
+- **Claw**, **Flail**, **One Hand Axe**, and **Two Hand Axe** remain gated.
+  ExileData marks their raw bases `released`, but the maintainer confirms they
+  are still not player-available in 1.0. The maintainer list wins.
 - New non-gear classes include **Coin** and **Pinnacle Keys**.
 - The filter post also lists new bases, renamed items, removed items, and new
   skill/support gems. The next catalog refresh owns those.
 
+## Confirmed footprints
+
+| Class id | Cells |
+|---|---|
+| `TowerShield` | 2x4 |
+| `CrestShield` | 2x3 |
+| `Targe` | 2x3 |
+| `Dagger` | 1x3 |
+| `One Hand Sword` | 2x3 |
+| `Two Hand Sword` | 2x4 |
+| `TrapTool` | 2x2 |
+| `Warstaff` | 2x4 |
+
+The legacy `Shield`, spaced/plural shield aliases, and the old unreleased
+classes keep their existing fallbacks. Do not add confirmed footprints for
+Claw, Flail, or axes while they remain gated.
+
+## Augment targets
+
+The 1.0 export uses these targets:
+
+- `Shields` and `Other Shields` mean the armoured shield classes
+  (`TowerShield`, `CrestShield`, `Targe`).
+- `Parrying Shields` means `Buckler`.
+- `Shields and Bucklers` means all four.
+- `Sword` means both sword classes.
+
+`AugmentCatalogBuilder.BuildTargetMap` derives these from released base tags
+and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
+`Weapon`, `Martial Weapon`, or `Armour`.
+
 ## Already prepared
 
-- `GameItemClasses.ShieldClasses` / `IsShield` recognize the legacy `Shield`
-  id and singular/plural split ids.
-- `ItemFootprints` gives every shield class the confirmed 2x4 footprint.
-- `ItemClassGroups` places the split shields under Armour and `Traps` under
-  Weapons.
-- PoE1 slot filtering treats every shield alias as an offhand, never a weapon.
-- The web-perf tools add a weapon/offhand class before measuring their pickers.
-- The hourly watcher is unchanged: it still alerts only when GGG patch notes,
-  RePoE, or ExileData change.
+- Raw shield ids, corrected footprints, and picker grouping.
+- Data-driven augment shield/sword targets.
+- Legacy `Shield` migration: a restored Shield variant expands into the three
+  split variants with the same picks, and Shield entries in class scopes expand
+  the same way. The paste composer merges identical-pick variants back into one
+  class group. If the catalog still has `Shield`, nothing migrates.
+- PoE2 ExileData fetch and manifest audit:
+  `fetch --source exiledata` and `data-audit --source exiledata`.
+- The web-perf tools select a class before measuring classless weapon/offhand.
 
 ## Refresh checklist
 
-1. Run `fetch --refresh` against the 1.0 export and inventory the new files:
+1. Fetch and audit the 1.0 export:
 
    ```sh
-   dotnet run --project tools/PoeRegex.Data.Build -- fetch --refresh
-   dotnet run --project tools/PoeRegex.Data.Build -- data-audit --check \
-     --out /tmp/opencode/repoe-audit.md
+   dotnet run --project tools/PoeRegex.Data.Build -- fetch \
+     --source exiledata --version 1.0.0.1 --refresh
+   dotnet run --project tools/PoeRegex.Data.Build -- data-audit \
+     --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```
 
-2. Confirm the catalog item-class list contains the shield split and the new
-   weapon classes with released bases. Remove those ids from
-   `GameItemClasses.NotInGame` only after the bases are present.
-3. Check `TrapTool` versus `Traps` in the export and keep the alias that the
-   picker and saved picks use.
+2. Remove only `Dagger`, `One Hand Sword`, `Two Hand Sword`, and `TrapTool`
+   from `GameItemClasses.NotInGame`. Keep Claw, Flail, One Hand Axe, and
+   Two Hand Axe gated.
+3. Confirm the catalog item-class list contains the shield split and the four
+   new classes with released bases. The `data-audit` report surfaces gated
+   classes with released raw bases for maintainer review.
 4. Update the exact class-list expectations in `WebDataServiceTests`,
-   `FootprintTests`, `SlotClasses` tests, and the class-scope UI tests.
-5. Decide the legacy `Shield` compatibility path before shipping the data.
-   Old workbenches, saved picks, and share links may still carry
-   `ClassId = "Shield"`. Do not silently drop those picks. The per-slot variant
-   model can expand one legacy Shield variant into Tower/Crest/Targe variants
-   with the same picks, or the compiler can carry a grouped shield scope;
-   either way the choice needs a round-trip test.
-6. Rebuild the corpus and table, then run the normal release gates:
+   `FootprintTests`, `SlotClasses` tests, `AugmentTests`, and the class-scope
+   UI tests. Update the real-catalog anchor tests from `Shield` to the new
+   classes.
+5. Rebuild the catalog, corpus, and exact table, then run the proof:
 
    ```sh
-   dotnet run --project tools/PoeRegex.Data.Build -- corpus
    dotnet run --project tools/PoeRegex.Data.Build -- build
+   dotnet run --project tools/PoeRegex.Data.Build -- corpus
    dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve --jobs 2 --timeout 60
    dotnet run --project tools/PoeRegex.Data.Build -- matrix-status --check --check-shortest
-   dotnet test PoeRegex.slnx -c Release
-   ./build.sh
-   node tools/pwa-check/run.mjs --root out/web/wwwroot
-   node tools/pwa-update-check/run.mjs --root out/web/wwwroot
    ```
 
-7. Refresh the coverage and acceptance notes, including the new class counts
-   and any dropped or renamed bases.
+6. Run the compatibility checks. Old snapshots and share links carrying
+   `Shield` must restore as the three split variants; old raw query strings may
+   fail closed with diagnostics, never silently broaden.
+7. Refresh coverage/acceptance notes and the provenance/source docs. Then run
+   the normal release gates: full suite, `build.sh`, PWA checks, perf, tier
+   matrix, preview, and deploy with approval.

@@ -18,7 +18,8 @@ internal static class ItemClassGroups
     private static readonly HashSet<string> Armour = new(StringComparer.Ordinal)
     {
         "Helmet", "Body Armour", "Gloves", "Boots", "Shield",
-        "Tower Shield", "Tower Shields", "Crest Shield", "Crest Shields",
+        "TowerShield", "Tower Shield", "Tower Shields",
+        "CrestShield", "Crest Shield", "Crest Shields",
         "Targe", "Targes",
     };
 

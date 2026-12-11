@@ -71,6 +71,19 @@ dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-sh
 | `stat_translations/stat_descriptions.min.json` | `CatalogBuilder` | Stat translations |
 | `stat_translations/advanced_mod_stat_descriptions.min.json` | `CatalogBuilder` | Advanced mod translations |
 
+### Secondary source
+
+When RePoE lags a patch, `fetch --source exiledata --version <patch>`
+uses the compatible [ExileData](https://exiledata.dev) export
+(<https://data.exiledata.dev/poe2/>). ExileData publishes the same game-client
+files in the same shapes and supplies the nine builder inputs listed above.
+Verify the manifest and fetched snapshot with:
+
+```sh
+dotnet run --project tools/PoeRegex.Data.Build -- data-audit \
+  --source exiledata --check --out /tmp/opencode/exiledata-audit.md
+```
+
 ### Mapped but not used yet
 
 `active_skill_types`, `ascendancies`, `audio`, `buff_visuals`, `buffs`,
