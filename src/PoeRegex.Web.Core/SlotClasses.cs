@@ -1,3 +1,5 @@
+using PoeRegex.Core.Data;
+
 namespace PoeRegex.Web.Core;
 
 /// <summary>
@@ -34,12 +36,14 @@ public static class SlotClasses
             "ring2" => Filter(playable, "Ring"),
             "weapon" when game == "poe1" => playable
                 .Where(c => !NonWeapon.Contains(c) &&
-                            !c.Equals("Shield", StringComparison.OrdinalIgnoreCase) &&
+                            !GameItemClasses.IsShield(c) &&
                             !c.Equals("Quiver", StringComparison.OrdinalIgnoreCase) &&
                             !c.Equals("Crossbow", StringComparison.OrdinalIgnoreCase))
                 .ToList(),
             "weapon" => playable.Where(c => !NonWeapon.Contains(c)).ToList(),
-            "offhand" when game == "poe1" => playable.Where(c => OneHandOrOffhand.Contains(c)).ToList(),
+            "offhand" when game == "poe1" => playable
+                .Where(c => OneHandOrOffhand.Contains(c) || GameItemClasses.IsShield(c))
+                .ToList(),
             "offhand" => playable.Where(c => !NonWeapon.Contains(c)).ToList(),
             _ => playable,
         };

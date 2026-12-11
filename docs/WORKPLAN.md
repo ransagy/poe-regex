@@ -12,6 +12,10 @@ Current planned and parked work. Behavior is documented in
 - Production: <https://renlys.tools>. The live commit is in
   `/build-info.json`. The Pages project is the internal `renlys-recipes`
   project.
+- PoE2 1.0 data refresh: the patch notes, item filter information, and passive
+  tree export are out, but RePoE/ExileData are still `0.5.5.10`. The class
+  changes and the refresh checklist are in
+  [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md).
 - App: Blazor WebAssembly workbench with saved picks, import, and test items.
   PoE2 remains the default; the PoE1 normal-equipment MVP is shipping with the
   current release and is scoped in [`POE1-SCOPE.md`](POE1-SCOPE.md).

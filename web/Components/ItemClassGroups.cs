@@ -12,12 +12,14 @@ internal static class ItemClassGroups
         "Claw", "Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword",
         "One Hand Axe", "One Hand Mace", "Bow", "Staff", "Two Hand Sword",
         "Two Hand Axe", "Two Hand Mace", "Quiver", "Sceptre", "Warstaff",
-        "Spear", "Crossbow", "Focus", "TrapTool", "Flail",
+        "Spear", "Crossbow", "Focus", "Trap", "Traps", "TrapTool", "Flail",
     };
 
     private static readonly HashSet<string> Armour = new(StringComparer.Ordinal)
     {
         "Helmet", "Body Armour", "Gloves", "Boots", "Shield",
+        "Tower Shield", "Tower Shields", "Crest Shield", "Crest Shields",
+        "Targe", "Targes",
     };
 
     private static readonly HashSet<string> Accessories = new(StringComparer.Ordinal)
