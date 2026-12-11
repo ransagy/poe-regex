@@ -19,16 +19,16 @@ public class CorruptedTests
         var corrupted = Engine.PlayableMods()
             .Where(m => m.Source == "corrupted")
             .ToList();
-        corrupted.Should().HaveCount(44);
+        corrupted.Should().HaveCount(43);
         corrupted.Should().OnlyContain(m =>
             m.GenerationType == "corrupted" && m.Classes.Count > 0);
         corrupted.SelectMany(m => m.StatLines)
             .Select(sl => sl.Pattern)
             .Distinct(StringComparer.Ordinal)
-            .Should().HaveCount(43);
+            .Should().HaveCount(41);
         corrupted.SelectMany(m => m.Classes)
             .Distinct(StringComparer.Ordinal)
-            .Should().HaveCount(17);
+            .Should().HaveCount(26);
 
         var ordinary = Engine.PlayableMods()
             .Where(m => m.Source is not ("corrupted" or "augment"))

@@ -330,7 +330,7 @@ public class WebComponentTests
         var combined = engine.Combine(
         [
             ("weapon", "Crossbow", new[] { ClassFamilyPick(engine, "Crossbow") }),
-            ("offhand", "Shield", new[] { ClassFamilyPick(engine, "Shield") }),
+            ("offhand", "TowerShield", new[] { ClassFamilyPick(engine, "TowerShield") }),
         ], []);
         var closed = false;
 
@@ -377,7 +377,7 @@ public class WebComponentTests
         var preview = cut.Find("#query-import-preview");
         preview.TextContent.Should().Contain("\"Flaming\" or better");
         preview.TextContent.Should().Contain("Adds 20–24 to 32–37");
-        preview.TextContent.Should().Contain("30–37 to 45–56 Fire Damage");
+        preview.TextContent.Should().Contain("27–34 to 41–52 Fire Damage");
         preview.TextContent.Should().NotContain("name:");
         cut.FindAll("#query-import-preview .bd-row.inc").Count.Should().Be(5);
         cut.FindAll("#query-import-preview .bd-x").Should().BeEmpty();

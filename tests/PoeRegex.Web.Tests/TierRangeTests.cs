@@ -125,20 +125,20 @@ public class TierRangeTests
         exact.Should().NotBeNull();
         exact!.IsTierRange.Should().BeTrue(
             "the family covers multiple values, so exact tiers use the range form");
-        exact.MinValue.Should().Be(100);
-        exact.MaxValue.Should().Be(119);
+        exact.MinValue.Should().Be(120);
+        exact.MaxValue.Should().Be(139);
         Engine.TierRangeLabel(exact, tier, "Body Armour")
-            .Should().Be("+100–119 to maximum Life");
+            .Should().Be("+120–139 to maximum Life");
 
         var up = Engine.BestTierPick(fam, tier, up: true, cls: "Body Armour");
         up.Should().NotBeNull();
-        up!.IsTierRange.Should().BeTrue("the six-name set is longer than one 100–214 fragment");
-        up.MinValue.Should().Be(100);
-        up.MaxValue.Should().Be(214);
+        up!.IsTierRange.Should().BeTrue("the six-name set is longer than one 120–250 fragment");
+        up.MinValue.Should().Be(120);
+        up.MaxValue.Should().Be(250);
         Engine.TierRangeLabel(up, tier, "Body Armour")
-            .Should().Be("+100–214 to maximum Life");
-        Engine.TierRangeLabel(up with { MinValue = 110, MaxValue = 119 }, tier, "Body Armour")
-            .Should().Be("+110–119 to maximum Life");
+            .Should().Be("+120–250 to maximum Life");
+        Engine.TierRangeLabel(up with { MinValue = 125, MaxValue = 139 }, tier, "Body Armour")
+            .Should().Be("+125–139 to maximum Life");
     }
 
     [Fact]
@@ -146,22 +146,22 @@ public class TierRangeTests
     {
         var pick = new WantedMod(
             "IncreasedLife9",
-            MinValue: 120,
-            MaxValue: 179,
+            MinValue: 140,
+            MaxValue: 199,
             RangeModIds: ["IncreasedLife9", "IncreasedLife10", "IncreasedLife11"]);
 
         var query = Engine.CompilePicks([pick], [], matchAll: false, itemClass: "Body Armour").Query;
 
-        query.Should().Contain("1[2-7]\\d");
+        query.Should().Contain("1[45]\\d");
         query.Should().NotContain("[234567]");
-        query.Should().NotContain("(1[2-7]");
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+120 to maximum Life"])
+        query.Should().NotContain("(1[4-9]");
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+140 to maximum Life"])
             .Match.Should().BeTrue();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+179(175-189) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+199(180-199) to maximum Life"])
             .Match.Should().BeTrue();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+119 to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+139 to maximum Life"])
             .Match.Should().BeFalse();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+180(175-189) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+200(200-224) to maximum Life"])
             .Match.Should().BeFalse();
     }
 
@@ -170,17 +170,17 @@ public class TierRangeTests
     {
         var pick = new WantedMod(
             "IncreasedLife9",
-            MinValue: 120,
-            MaxValue: 174,
+            MinValue: 140,
+            MaxValue: 179,
             RangeModIds: ["IncreasedLife9", "IncreasedLife10"]);
 
         var query = Engine.CompilePicks([pick], [], matchAll: false, itemClass: "Body Armour").Query;
 
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+174(150-174) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+179(160-179) to maximum Life"])
             .Match.Should().BeTrue();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+175(175-189) to maximum Life"])
-            .Match.Should().BeFalse("Vigorous 175–179 is outside Athlete's+Fecund");
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+179(175-189) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+180(180-199) to maximum Life"])
+            .Match.Should().BeFalse("Vigorous 180-199 is outside Athlete's+Fecund");
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+199(180-199) to maximum Life"])
             .Match.Should().BeFalse();
     }
 
@@ -189,19 +189,19 @@ public class TierRangeTests
     {
         var pick = new WantedMod(
             "IncreasedLife9",
-            MinValue: 120,
-            MaxValue: 130,
+            MinValue: 140,
+            MaxValue: 150,
             RangeModIds: ["IncreasedLife9"]);
 
         var query = Engine.CompilePicks([pick], [], matchAll: false, itemClass: "Body Armour").Query;
 
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+120 to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+140 to maximum Life"])
             .Match.Should().BeTrue();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+130(120-149) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+150(140-159) to maximum Life"])
             .Match.Should().BeTrue();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+131(120-149) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+151(140-159) to maximum Life"])
             .Match.Should().BeFalse();
-        ItemMatcher.Match(query, ["Item Class: Body Armours", "+149(120-149) to maximum Life"])
+        ItemMatcher.Match(query, ["Item Class: Body Armours", "+159(140-159) to maximum Life"])
             .Match.Should().BeFalse();
     }
 
@@ -273,7 +273,7 @@ public class TierRangeTests
             .Should().Be(new EngineService.NumericSpan(10, 35, 0));
 
         Engine.NumericRange(new WantedMod("IncreasedLife8"), "Body Armour")
-            .Should().Be(new EngineService.NumericSpan(100, 119, 0));
+            .Should().Be(new EngineService.NumericSpan(120, 139, 0));
         Engine.NumericRange(new WantedMod("IncreasedLife8", ["Virile"]), "Body Armour")
             .Should().BeNull();
     }
@@ -284,10 +284,10 @@ public class TierRangeTests
         var state = new WorkbenchState();
         state.AddInclude("body", new WantedMod("IncreasedLife8"));
 
-        state.SetRange("body", new WantedMod("IncreasedLife8"), 110, 119).Should().BeTrue();
+        state.SetRange("body", new WantedMod("IncreasedLife8"), 125, 139).Should().BeTrue();
         var pick = state.CriteriaFor("body").Included[0];
-        pick.MinValue.Should().Be(110);
-        pick.MaxValue.Should().Be(119);
+        pick.MinValue.Should().Be(125);
+        pick.MaxValue.Should().Be(139);
         pick.SamePick(new WantedMod("IncreasedLife8")).Should().BeTrue();
 
         var json = System.Text.Json.JsonSerializer.Serialize(
@@ -298,7 +298,7 @@ public class TierRangeTests
         WorkbenchSnapshot.Restore(restored, back);
 
         var restoredPick = restored.CriteriaFor("body").Included[0];
-        restoredPick.MinValue.Should().Be(110);
-        restoredPick.MaxValue.Should().Be(119);
+        restoredPick.MinValue.Should().Be(125);
+        restoredPick.MaxValue.Should().Be(139);
     }
 }

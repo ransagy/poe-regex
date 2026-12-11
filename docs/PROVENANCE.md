@@ -10,7 +10,7 @@ reasoning.
 | What ships | Where | Source | Terms |
 | --- | --- | --- | --- |
 | Engine, CLI, web workbench | `src/`, `tools/`, `web/` | original work for this project | MIT (`LICENSE`) |
-| Derived catalogs + vendor corpora | `data/catalogs/*.json` | RePoE exports of GGG game data (PoE2 including `augments.json`; PoE1 root export) | tooling MIT; data GGG-owned (below) |
+| Derived catalogs + vendor corpora | `data/catalogs/*.json` | ExileData/RePoE exports of GGG game data (PoE2 1.0 from ExileData; PoE1 root RePoE) | tooling MIT; data GGG-owned (below) |
 | Icon artwork | `web/wwwroot/favicon.svg`, inline shell/boot SVGs | original artwork for this project | MIT |
 | Sample item texts | `docs/samples/real-items.txt`, `data/catalogs/poe1.safety-items.txt`, `FixtureTexts.cs` | in-game copy output | GGG-owned text, minimal test data |
 | Third-party libraries | see `NOTICE` | upstream packages | all MIT or Apache-2.0 |
@@ -23,12 +23,14 @@ exports, wiki/forum/guide text, or any content under a non-permissive license.
 1. **Game files** — Path of Exile 1 and Path of Exile 2 data is © Grinding Gear Games Limited.
 2. **Extraction tooling** — RePoE extracts the game files with PyPoE and the
    poe-tool-dev data schema. Neither is redistributed here.
-3. **RePoE exports** — the PoE2 catalog comes from a manifest-backed set of
-   RePoE's hosted PoE2 JSON at <https://repoe-fork.github.io/poe2>. The PoE1
-   normal-equipment catalog uses the root export at
-   <https://repoe-fork.github.io>, whose generated index is `poe1.html`. Both
-   come from
-   <https://github.com/repoe-fork/repoe>, a fork of
+3. **Game-data exports** — the current PoE2 1.0 catalog comes from
+   ExileData's immutable 1.0.0.1 raw export at
+   <https://data.exiledata.dev/poe2/1.0.0.1>. ExileData publishes the same
+   game-client files in the same shapes as RePoE. RePoE's hosted PoE2 JSON at
+   <https://repoe-fork.github.io/poe2> remains the default and fallback while
+   it catches up. The PoE1 normal-equipment catalog uses the root RePoE export
+   at <https://repoe-fork.github.io>, whose generated index is `poe1.html`.
+   RePoE comes from <https://github.com/repoe-fork/repoe>, a fork of
    <https://github.com/brather1ng/RePoE>. This includes `augments.json`,
    generated from `SoulCores.dat64`, `SoulCoreStats.dat64`, and stat
    descriptions. Both repositories are MIT-licensed; their `LICENSE.md` adds
@@ -43,7 +45,9 @@ exports, wiki/forum/guide text, or any content under a non-permissive license.
    `web/wwwroot/data/poe1/`. The PoE1 catalog covers normal equipment:
    1,200 normal affixes, 178 base implicits, and 233 corrupted mods. The
    current PoE1 3.30.0.4 catalog uses the root RePoE export; the source-switch
-   procedure is in [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). The small
+   procedure is in [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). The current
+   PoE2 1.0 catalog uses ExileData `1.0.0.1`; the class changes and refresh
+   checklist are in [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md). The small
    `data/catalogs/poe1.mod-text-fallback.json` map supplies RePoE 3.29 text
    for 21 records where an ExileData snapshot renders text as null or
    incomplete; it is ignored for RePoE builds and retained for future
@@ -96,11 +100,14 @@ exports, wiki/forum/guide text, or any content under a non-permissive license.
 
 RePoE's hosted exports carry no version field; `fetch` writes the export files
 and a `data/repoe.snapshot.json` with the download date, sizes and SHA-256
-hashes. The PoE1 snapshot (`data/poe1.snapshot.json`) records the selected
-source (`repoe` or `exiledata`), its version, generation time, and every used
-file's size and SHA-256. `build` records the snapshot's `dataVersion` as the
-catalog version (PoE2 currently `2026-11-25`; PoE1 `3.30.0.4`). The
-manifest-backed audit checks the published RePoE file list before a refresh.
+hashes. ExileData exports carry a game version and generation time, so the
+PoE2 snapshot records the selected source (`repoe` or `exiledata`), version,
+generation time, and every used file's size and SHA-256. The PoE1 snapshot
+(`data/poe1.snapshot.json`) records the same source metadata. `build` records
+the snapshot's `dataVersion` as the catalog version (PoE2 now `1.0.0.1`;
+PoE1 `3.30.0.4`). The RePoE audit checks the published RePoE file list, and
+`data-audit --source exiledata` checks the ExileData manifest and snapshot
+before a refresh.
 This identifies the raw export, not the derived fragment table or solver
 revision; the candidate status records the table-generation time and matrix
 hash separately. To refresh after a league patch, run the game-specific fetch

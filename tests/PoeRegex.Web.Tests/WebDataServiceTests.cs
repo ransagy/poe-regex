@@ -30,11 +30,14 @@ public class WebDataServiceTests
     {
         var ids = Engine.InGameClasses().Select(c => c.Id).ToList();
         ids.Should().NotContain([
-            "Dagger", "Claw", "Flail",
-            "One Hand Sword", "One Hand Axe", "Two Hand Sword", "Two Hand Axe",
-            "FishingRod", "TrapTool"]);
-        ids.Should().Contain(["Ring", "Crossbow", "Bow", "Staff", "Spear", "Wand",
-            "Sceptre", "Shield", "Focus", "Buckler", "Quiver", "Warstaff", "Talisman"]);
+            "Claw", "Flail", "One Hand Axe", "Two Hand Axe", "FishingRod"]);
+        ids.Should().NotContain("Shield");
+        ids.Should().Contain([
+            "Ring", "Crossbow", "Bow", "Staff", "Spear", "Wand", "Sceptre",
+            "Focus", "Buckler", "Quiver", "Warstaff", "Talisman",
+            "TowerShield", "CrestShield", "Targe",
+            "Dagger", "One Hand Sword", "Two Hand Sword", "TrapTool"]);
+        ids.Should().HaveCount(27);
         ids.Should().HaveCount(Engine.PlayableClasses().Count());
     }
 
@@ -126,7 +129,7 @@ public class WebDataServiceTests
         second.Query.Should().Be(first.Query);
         // Byte parity with `poe-regex generate --class Ring
         // --min IncreasedLife6:80 --exclude reflect`.
-        first.Query.Should().Be("\": Ri\" \"\\+([89]\\d|1[01]\\d).*fe\" \"!reflect\"");
+        first.Query.Should().Be("\": Ri\" \"\\+([89]\\d|1[01]\\d|1[23]\\d).*fe$\" \"!reflect\"");
         first.Limit.Should().Be(250);
         first.Diagnostics.Should().BeEmpty();
     }

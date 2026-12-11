@@ -139,10 +139,10 @@ public class RangeRegexTests
         fragment.Should().Contain("fe");
         foreach (var line in new[]
                  {
-                     "+100(100-119) to maximum Life",
-                     "+119(100-119) to maximum Life",
-                     "+174(150-174) to maximum Life",
-                     "+214(200-214) to maximum Life",
+                     "+120(120-139) to maximum Life",
+                     "+139(120-139) to maximum Life",
+                     "+199(180-199) to maximum Life",
+                     "+250(225-250) to maximum Life",
                  })
         {
             System.Text.RegularExpressions.Regex.IsMatch(
@@ -150,7 +150,7 @@ public class RangeRegexTests
                 .Should().BeTrue(line);
         }
         System.Text.RegularExpressions.Regex.IsMatch(
-            "+99(85-99) to maximum Life", fragment,
+            "+119(100-119) to maximum Life", fragment,
             System.Text.RegularExpressions.RegexOptions.IgnoreCase).Should().BeFalse();
     }
 

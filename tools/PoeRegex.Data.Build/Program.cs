@@ -57,6 +57,7 @@ public static class Program
                 "build" => Build(args[1..]),
                 "corpus" => Corpus(args[1..]),
                 "matrix-solve" => MatrixSolve(args[1..]),
+                "matrix-candidates" => CandidateMatrix.Run(args[1..]),
                 "matrix-table" => MatrixTable(args[1..]),
                 "tier-ranges" => TierRanges(args[1..]),
                 "matrix-proof" => MatrixProof.Run(args[1..]),
@@ -298,6 +299,8 @@ public static class Program
         var common = new List<string> { "--catalog", catalog };
         if (vendor.Length > 0) common.AddRange(["--vendor", vendor]);
         var matrixArgs = common.Concat(new[] { "--jobs", jobs, "--timeout", timeout, "--out", matrix });
+        if (prefer.Length > 0)
+            matrixArgs = matrixArgs.Concat(new[] { "--prefer", prefer });
         if (opts.ContainsKey("--from-scratch"))
             matrixArgs = matrixArgs.Append("--from-scratch");
         var code = CandidateMatrix.Run(matrixArgs.ToArray());

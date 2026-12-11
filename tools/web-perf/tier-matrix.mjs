@@ -176,7 +176,7 @@ try {
     if ((slot === 'weapon' || slot === 'offhand') &&
         !await wait(`document.querySelector('#modpicker-${slot} #mod-search')`, 1000)) {
       // Weapon/offhand start classless; give the slot a class before measuring.
-      const classId = slot === 'weapon' ? 'Crossbow' : 'Shield';
+      const classId = slot === 'weapon' ? 'Crossbow' : 'TowerShield';
       await ev(`document.querySelector('#slot-class-menu-toggle')?.click()`);
       await wait(`!!document.querySelector('#slot-class-add-${classId}')`, 5000);
       await ev(`document.querySelector('#slot-class-add-${classId}')?.click()`);

@@ -3,8 +3,18 @@
 _Last checked: 2026-12-11._
 
 ExileData now publishes the full `1.0.0.1` PoE2 export; RePoE is still on
-`0.5.5.10`. The catalog will be built from ExileData first and can move back
-to RePoE when that export catches up.
+`0.5.5.10`. The catalog is built from ExileData 1.0.0.1 and can move back to
+RePoE when that export catches up.
+
+## Current build
+
+The 1.0.0.1 catalog has 27 playable classes and 2,391 mods. The exact table
+has 823 global patterns, 27 classes, 3,377 class fragments, and 0 unresolved
+scopes; the matrix proof covers 4,770 scopes. The four graduated classes have
+the expected mod coverage; Claw, Flail, One Hand Axe, and Two Hand Axe have
+zero in-game mods. The vendor corpus has 34 classes and 143,257 lines. The
+four shield classes and Buckler share the shield augment family as described
+below.
 
 ## Sources
 
@@ -77,6 +87,18 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
   `fetch --source exiledata` and `data-audit --source exiledata`.
 - The web-perf tools select a class before measuring classless weapon/offhand.
 
+## Known 1.0 gaps
+
+- The synthetic six-slot life builds in the StringBudget tests now compile to
+  293/318/365 characters because 1.0 uses three-digit life tiers. The UI's
+  over-budget warning is the intended behavior; the old 250-character guarantee
+  does not hold for those contrived states.
+- Query import fails closed for a few 1.0 range forms that are not in the plain
+  unfactored reverse table yet, including the Thorns range family. The importer
+  reports a diagnostic instead of broadening the query.
+- The `MinCapable` precompute was regenerated with an in-tier probe, so normal
+  tiers keep their min-value control; verify it in the final table.
+
 ## Refresh checklist
 
 1. Fetch and audit the 1.0 export:
@@ -103,9 +125,15 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
    ```sh
    dotnet run --project tools/PoeRegex.Data.Build -- build
    dotnet run --project tools/PoeRegex.Data.Build -- corpus
-   dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve --jobs 2 --timeout 60
+   dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve \
+     --prefer /tmp/opencode/poe2.fragments.main.json --jobs 2 --timeout 120
    dotnet run --project tools/PoeRegex.Data.Build -- matrix-status --check --check-shortest
    ```
+
+   The `--prefer` stability pass reuses a still-valid old fragment and skips
+   the exact search for it. This matters for the 1.0 Sceptre "Allies in your
+   Presence Regenerate # Life per second" family, which is expensive from
+   scratch.
 
 6. Run the compatibility checks. Old snapshots and share links carrying
    `Shield` must restore as the three split variants; old raw query strings may

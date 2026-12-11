@@ -36,7 +36,7 @@ public class AddedDamageFactoringTests
 
         result.Length.Should().Be(88);
         result.Query.Should().Be(
-            "\"Adds (([2-9]|[1-3]\\d).*Ph.*ks|([5-9]|[1-3]\\d).*ld.*ks|([6-9]|[1-4]\\d).*ir.*ks$)|tn.+ks\"");
+            "\"Adds (([2-9]|[1-3]\\d).*si.*ks|([5-9]|[1-3]\\d).*ld.*ks|([6-9]|[1-4]\\d).*ir.*ks$)|ig.*ks\"");
         result.Query.Split("Adds ", StringSplitOptions.None).Length.Should().Be(2,
             "the shared Adds prefix should appear once");
 

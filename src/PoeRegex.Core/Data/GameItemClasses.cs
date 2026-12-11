@@ -11,7 +11,6 @@ public static class GameItemClasses
     public static readonly HashSet<string> NotInGame = new(StringComparer.OrdinalIgnoreCase)
     {
         "Claw", "Flail", "One Hand Axe", "Two Hand Axe",
-        "Dagger", "One Hand Sword", "Two Hand Sword", "TrapTool",
         "FishingRod", "HiddenItem",
     };
 

@@ -28,8 +28,8 @@ public class ClassAlternationTests
     [Fact]
     public void UnrelatedClasses_UseTheShorterAnchoredJoin()
     {
-        var alt = ClassAlternation.Build(RealCatalog.Corpus(), ["One Hand Mace", "Shield"]);
-        alt.Should().Be("On.+M|Shi.+s");
+        var alt = ClassAlternation.Build(RealCatalog.Corpus(), ["One Hand Mace", "TowerShield"]);
+        alt.Should().Be("On.+M|To");
         alt.Length.Should().BeLessThan("One Hand M|Shields".Length);
     }
 
@@ -56,7 +56,7 @@ public class ClassAlternationTests
     public void AnchoredAlternation_IsExactAndQuiet()
     {
         var corpus = RealCatalog.Corpus();
-        var classes = new[] { "One Hand Mace", "Shield", "Belt" };
+        var classes = new[] { "One Hand Mace", "TowerShield", "Belt" };
         var alt = "(" + ClassAlternation.Build(corpus, classes) + ")";
 
         corpus.ClassTermExact(alt, classes).Should().BeTrue();

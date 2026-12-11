@@ -57,6 +57,11 @@ dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-sh
 
 ## PoE2 files
 
+The current 1.0.0.1 catalog uses the ExileData secondary source because RePoE
+is still on 0.5.5.10. The table below names the same nine files in both
+exports. See [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md) for the class
+changes and refresh checklist.
+
 ### Used
 
 | File | Consumer | Purpose |

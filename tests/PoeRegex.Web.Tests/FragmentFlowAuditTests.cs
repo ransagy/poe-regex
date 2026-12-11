@@ -22,7 +22,7 @@ public class FragmentFlowAuditTests
         $"Item Class: {Engine.Classes.First(c => c.Id == classId).Name}";
 
     private static IReadOnlyList<string> StatLines(ModEntry mod) =>
-        mod.StatLines.Select(AdvancedStatLine.For).ToList();
+        mod.StatLines.Select(line => line.Line).ToList();
 
     [Fact]
     public void EveryFamilyAnchor_WorksInSimpleAndAdvanced()

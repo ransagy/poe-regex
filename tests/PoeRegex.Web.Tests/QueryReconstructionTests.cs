@@ -63,8 +63,8 @@ public class QueryReconstructionTests
         [
             ("ring", "Ring",
                 new[] { new WantedMod(shared), FamilyPick("Ring", "FireResistance") }),
-            ("shield", "Shield",
-                new[] { new WantedMod(shared), FamilyPick("Shield", "ColdResistance") }),
+            ("shield", "TowerShield",
+                new[] { new WantedMod(shared), FamilyPick("TowerShield", "ColdResistance") }),
         ], []);
 
         var recovered = Reconstruction.ReconstructWorkbench(combined.Query);
@@ -449,7 +449,7 @@ public class QueryReconstructionTests
         var combined = Engine.Combine(
         [
             ("weapon", "Crossbow", Array.Empty<WantedMod>()),
-            ("offhand", "Shield", Array.Empty<WantedMod>()),
+            ("offhand", "TowerShield", Array.Empty<WantedMod>()),
         ], ["Strength1"]);
         var recovered = Reconstruction.ReconstructWorkbench(combined.Query);
 
@@ -486,14 +486,14 @@ public class QueryReconstructionTests
         var combined = Engine.Combine(
         [
             ("weapon", "Crossbow", new[] { FamilyPick("Crossbow") }),
-            ("offhand", "Shield", new[] { FamilyPick("Shield") }),
+            ("offhand", "TowerShield", new[] { FamilyPick("TowerShield") }),
         ], []);
 
         var recovered = Reconstruction.ReconstructWorkbench(combined.Query);
 
         recovered.Ok.Should().BeTrue(recovered.Diagnostics.FirstOrDefault());
         recovered.Mode.Should().Be("advanced");
-        recovered.Slots.Select(s => s.ClassId).Should().BeEquivalentTo(["Crossbow", "Shield"]);
+        recovered.Slots.Select(s => s.ClassId).Should().BeEquivalentTo(["Crossbow", "TowerShield"]);
         recovered.Recompile(Engine).Should().Be(combined.Query);
 
         var state = new WorkbenchState();
@@ -589,7 +589,7 @@ public class QueryReconstructionTests
         var combined = Engine.Combine(
         [
             ("weapon", "Crossbow", new[] { FamilyPick("Crossbow") }),
-            ("offhand", "Shield", new[] { FamilyPick("Shield") }),
+            ("offhand", "TowerShield", new[] { FamilyPick("TowerShield") }),
         ], []);
 
         var recovered = Reconstruction.Reconstruct(combined.Query);

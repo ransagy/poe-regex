@@ -57,7 +57,7 @@ _Generated from [`data/common-picks.json`](../data/common-picks.json) by `common
 | + to Intelligence | `Intelligence` | All gear | `Intelligence` |
 | % increased Movement Speed | `MovementVelocity` | All gear | `MovementVelocity` |
 | % increased Attack Speed | `LocalIncreasedAttackSpeed` | All gear | `LocalIncreasedAttackSpeed` |
-| +% to Critical Hit Chance | `LocalBaseCriticalStrikeChance` | All gear | `LocalBaseCriticalStrikeChance` |
+| +% to Critical Hit Chance | `LocalCriticalStrikeChance` | All gear | `LocalCriticalStrikeChance` |
 | + to Accuracy Rating | `LocalAccuracyRating` | All gear | `LocalAccuracyRating` |
 | % increased Mana Regeneration Rate | `ManaRegeneration` | All gear | `ManaRegeneration` |
 | Life Regeneration | `LifeRegeneration` | All gear | `LifeRegeneration` |

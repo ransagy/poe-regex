@@ -13,9 +13,10 @@ Current planned and parked work. Behavior is documented in
   `/build-info.json`. The Pages project is the internal `renlys-recipes`
   project.
 - PoE2 1.0 data refresh: ExileData `1.0.0.1` is available and RePoE is still
-  `0.5.5.10`. Four classes graduate (Dagger, One Hand Sword, Two Hand Sword,
-  TrapTool); axes, flails, and claws stay gated. The class changes, source
-  commands, and refresh checklist are in
+  `0.5.5.10`. The 1.0 catalog has 27 playable classes and 2,391 mods. Four
+  classes graduate (Dagger, One Hand Sword, Two Hand Sword, TrapTool); axes,
+  flails, and claws stay gated. The class changes, source commands, and
+  refresh checklist are in
   [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md).
 - App: Blazor WebAssembly workbench with saved picks, import, and test items.
   PoE2 remains the default; the PoE1 normal-equipment MVP is shipping with the
