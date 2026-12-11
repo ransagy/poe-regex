@@ -55,14 +55,14 @@ safe for both.
 ## Artifact coverage
 
 ```text
-771 families · 1050 patterns · 2658 expanded scopes · 0 unresolved
+880 families · 1161 patterns · 3223 expanded scopes · 0 unresolved
 bound-limited: 0
 ```
 
 | Scope | Rows |
 |---|---:|
-| Global | 1050 |
-| Class | 866 |
+| Global | 1161 |
+| Class | 2062 |
 | Per-class | 742 |
 
 Each expanded scope is independently checked for a shorter candidate.
@@ -70,9 +70,9 @@ Each expanded scope is independently checked for a shorter candidate.
 ## Applied table
 
 ```text
-724 global patterns · 21 classes · 2480 class fragments · 0 unresolved
-5,074 precomputed exact tier ranges (`RangeFragments`)
-505 composable tier value/template plans (`TierRangePlans`)
+823 global patterns · 27 classes · 3377 class fragments · 0 unresolved
+6,362 precomputed exact tier ranges (`RangeFragments`)
+923 composable tier value/template plans (`TierRangePlans`)
 ```
 
 Examples:
@@ -98,18 +98,19 @@ fragment and is exempt from the whole-text foreign check.
 
 ## Non-game class pruning
 
-Ten catalog classes with no released bases (`Dagger`, `Claw`, `Flail`,
-`One Hand Sword`, `One Hand Axe`, `Two Hand Sword`, `Two Hand Axe`,
-`FishingRod`, `TrapTool`, `HiddenItem`) are excluded from the in-game matrix,
-shipped table, global union, and proof. Their catalog entries remain for data fidelity. The
-pruned artifacts exclude those classes from the in-game matrix, table, and
-proof; released classes keep their fragments. The global union,
-safety lines, and cross-line sections contain released classes only.
+Six catalog classes with no in-game bases (`Claw`, `Flail`, `One Hand Axe`,
+`Two Hand Axe`, `FishingRod`, `HiddenItem`) are excluded from the in-game
+matrix, shipped table, global union, and proof. ExileData marks the axe and
+claw records released, but the maintainer confirms they are not
+player-available. Their catalog entries remain for data fidelity. `Dagger`,
+`One Hand Sword`, `Two Hand Sword`, and `TrapTool` are in game and keep their
+fragments. The global union, safety lines, and cross-line sections contain
+released classes only.
 
 ## Proof status
 
 ```text
-3734 / 3734 expanded scopes checked
+4770 / 4770 expanded scopes checked
 0 shorter candidates
 shortestProven: true
 ```
@@ -127,9 +128,9 @@ dotnet ... matrix-solve --prefer <previous-fragments> --jobs 2 --timeout 60
 
 ```text
 runtime: local stability pass
-matrix:  771 families · 1050 patterns · 2658 expanded scopes
-table:   724 global · 21 classes · 2480 class fragments
-proof:   3734 / 3734 · 0 failures
+matrix:  880 families · 1161 patterns · 3223 expanded scopes
+table:   823 global · 27 classes · 3377 class fragments
+proof:   4770 / 4770 · 0 failures
 ```
 
 The pass keeps every current fragment that still passes the exact oracle and
@@ -139,9 +140,9 @@ when the solver, grammar, or corpus changes, and is not used for an ordinary
 catalog refresh: multi-line patterns can otherwise produce a line-crossing
 fragment that the query shape validator rejects.
 
-- Expanded scopes: 3734 / 3734, all proven.
+- Expanded scopes: 4770 / 4770, all proven.
 - Chosen length: proven on every scope.
-- Table: 724 global patterns, 21 classes, 2480 class fragments, 0 unresolved.
+- Table: 823 global patterns, 27 classes, 3377 class fragments, 0 unresolved.
 - Equal-length ties are resolved deterministically by the current run.
 
 The exact string is not canonical across equal-length solutions by design;

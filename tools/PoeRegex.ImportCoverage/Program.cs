@@ -166,7 +166,7 @@ public static class Program
             engine.Combine(
             [
                 ("weapon", "Crossbow", new[] { FamilyPick(engine, "Crossbow") }),
-                ("offhand", "Shield", new[] { FamilyPick(engine, "Shield") }),
+                ("offhand", "TowerShield", new[] { FamilyPick(engine, "TowerShield") }),
             ], []));
         AddPaste(cases, "paste-armour", "helmet + boots + gloves",
             engine.Combine(

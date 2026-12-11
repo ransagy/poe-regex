@@ -48,12 +48,12 @@ public class ItemBuilderTests
             .Add(x => x.OnClose, EventCallback.Empty));
 
         cut.Find("#builder-class").Change("One Hand Mace");
-        cut.Find("#builder-search").Input("Always Hits");
+        cut.Find("#builder-search").Input("Breaks 25 Armour");
 
         var row = cut.Find(".fam-row");
         row.QuerySelector(".gen-tag")!.TextContent.Trim().Should().Be("Implicit");
         row.QuerySelector(".mod-source")!.TextContent.Trim().Should().Be("Implicit");
-        var add = cut.Find("#builder-add-MaceImplicitAlwaysHit1");
+        var add = cut.Find("#builder-add-MaceImplicitLocalArmourBreakOnHit1");
         add.HasAttribute("disabled").Should().BeFalse();
         add.Click();
         cut.Find("#builder-preview").TextContent.Should().Contain("Implicit Modifier");

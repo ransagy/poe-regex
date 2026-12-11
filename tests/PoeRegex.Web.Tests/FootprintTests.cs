@@ -68,7 +68,8 @@ public class FootprintTests
         SlotClasses.AllowedFor("amulet", playable).Should().Equal(["Amulet"]);
         SlotClasses.AllowedFor("body", playable).Should().Equal(["Body Armour"]);
         var weapon = SlotClasses.AllowedFor("weapon", playable);
-        weapon.Should().Contain(["Crossbow", "Bow", "Shield", "Quiver", "Warstaff", "Talisman"]);
+        weapon.Should().Contain(["Crossbow", "Bow", "TowerShield", "CrestShield",
+            "Targe", "Quiver", "Warstaff", "Talisman"]);
         weapon.Should().NotContain(["Ring", "Amulet", "Belt", "Helmet", "Body Armour",
             "Gloves", "Boots"]);
         foreach (var slot in new[] { "weapon", "offhand", "helmet", "body", "gloves", "boots",

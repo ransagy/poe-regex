@@ -118,7 +118,7 @@ function commitFor(seed) {
 function shareToken() {
   const slots = {
     weapon: ['Crossbow', []],
-    offhand: ['Shield', []],
+    offhand: ['TowerShield', []],
     helmet: ['Helmet', [{
       ModId: 'IncreasedLife8',
       Names: null,

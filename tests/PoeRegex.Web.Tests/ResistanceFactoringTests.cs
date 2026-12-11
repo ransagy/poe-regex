@@ -35,8 +35,8 @@ public class ResistanceFactoringTests
             state.ExternalIncludes);
 
         result.Query.Should().Be(
-            "\"\\+(3[1-9]|4[0-5]).*o (Cold R|Fire R|l.+ce$)\"");
-        result.Length.Should().Be(45);
+            "\"\\+(3[1-9]|4[0-5]).*o( cold r| l.+ce$|...re.r)\"");
+        result.Length.Should().Be(47);
 
         Match(engine, result, "+31% to Cold Resistance").Should().BeTrue();
         Match(engine, result, "+45% to Fire Resistance").Should().BeTrue();

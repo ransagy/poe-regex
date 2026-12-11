@@ -32,7 +32,7 @@ internal static class FixtureTexts
             Item Level: 79
             --------
             { Prefix Modifier "Annealed" (Tier: 4) — Damage, Physical, Attack }
-            Adds 26(19-29) to 47(33-49) Physical Damage
+            Adds 27(17-45) to 45(17-45) Physical Damage
             { Suffix Modifier "of the Savant" (Tier: 2) — Attribute }
             +30(28-30) to Intelligence
     """;
@@ -57,7 +57,7 @@ internal static class FixtureTexts
             Loads an additional bolt
             --------
             { Prefix Modifier "Snapping" (Tier: 8) — Damage, Elemental, Lightning, Attack }
-            Adds 2(1-3) to 43(31-43) Lightning Damage
+            Adds 2 to 30 Lightning Damage
             { Suffix Modifier "of the Parched" (Tier: 4) — Mana, Physical, Attack }
             Leeches 5.1(5-5.9)% of Physical Damage as Mana
             { Suffix Modifier "of the Vampire" (Tier: 1) — Life, Physical, Attack }

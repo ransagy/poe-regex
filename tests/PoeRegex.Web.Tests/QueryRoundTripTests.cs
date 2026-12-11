@@ -18,7 +18,7 @@ public class QueryRoundTripTests
     private static readonly IReadOnlyList<ModEntry> GlobalMods = Engine.PlayableMods();
 
     private static readonly string[] NonWeaponClasses =
-        ["Crossbow", "Shield", "Staff", "Wand", "Focus"];
+        ["Crossbow", "TowerShield", "Staff", "Wand", "Focus"];
 
     private static readonly string[] FixedClasses =
         ["Ring", "Helmet", "Body Armour", "Gloves", "Boots", "Belt", "Amulet"];

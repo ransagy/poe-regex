@@ -195,8 +195,8 @@ function makeActions(sampleText) {
     await wait(()=>!!document.querySelector('#slot-class-menu-toggle'));
     if (!document.querySelector('#modpicker-offhand')) {
       document.querySelector('#slot-class-menu-toggle')?.click();
-      await wait(()=>!!document.querySelector('#slot-class-add-Shield'));
-      document.querySelector('#slot-class-add-Shield')?.click();
+      await wait(()=>!!document.querySelector('#slot-class-add-TowerShield'));
+      document.querySelector('#slot-class-add-TowerShield')?.click();
       document.querySelector('#slot-class-menu-done')?.click();
     }
     await wait(()=>!!document.querySelector('#modpicker-offhand'));

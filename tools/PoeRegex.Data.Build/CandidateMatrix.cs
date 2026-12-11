@@ -49,6 +49,7 @@ public static class CandidateMatrix
         var vendorPath = GetValue(opts, "--vendor", "");
         var outPath = GetValue(opts, "--out", "docs/CANDIDATE-MATRIX-poe2.html");
         var only = GetValue(opts, "--family", "");
+        var preferPath = GetValue(opts, "--prefer", "");
         var jobs = int.TryParse(GetValue(opts, "--jobs", "0"), out var requestedJobs) &&
                    requestedJobs > 0
             ? requestedJobs
@@ -62,10 +63,16 @@ public static class CandidateMatrix
         var corpus = CorpusLoader.Load(catalogPath, vendorPath);
         var catalog = corpus.Catalog;
         var loadedTable = LoadTable(tablePath);
+        var preferTable = LoadTable(preferPath);
         var fromScratch = opts.ContainsKey("--from-scratch") ||
                           loadedTable is null ||
                           !string.Equals(loadedTable.DataVersion, catalog.DataVersion, StringComparison.Ordinal);
         var table = fromScratch ? new FragmentTable() : loadedTable!;
+        // A preferred table can keep a still-valid old fragment even when its
+        // dataVersion predates the catalog. This is the stability pass: don't
+        // spend the exact solver's budget looking for a shorter tie-break when
+        // the shipped fragment already proves the same scope.
+        var currentTable = preferTable ?? table;
 
         var familyKeys = only.Length > 0
             ? only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -121,7 +128,7 @@ public static class CandidateMatrix
                 if (!scopeCorpus.HasPattern(pattern)) continue;
                 var targets = scopeCorpus.Targets(pattern);
                 if (targets.Count == 0) continue;
-                var current = MatrixModel.CurrentFragment(table, scope, pattern);
+                var current = MatrixModel.CurrentFragment(currentTable, scope, pattern);
                 var currentOption = string.IsNullOrEmpty(current)
                     ? null
                     : ExactOracle.Check(scopeCorpus, pattern, current);
@@ -135,18 +142,18 @@ public static class CandidateMatrix
                 // form is short (the old single 250 bound could spend a very
                 // long time enqueueing states that are never used). The first
                 // band that finds a solution is the globally shortest one.
-                var bands = reusableCurrent is not null
-                    ? new[] { current.Length - 1 }
-                    : new[] { 48, 96, 160, 250 };
                 MatrixOption? solved = null;
-                foreach (var maximum in bands)
+                if (reusableCurrent is null)
                 {
-                    if (maximum < minimum) continue;
-                    solved = ExactOracle.Solve(
-                        scopeCorpus, pattern, minimum, maximum, timeout,
-                        anchoredFallback: string.Equals(
-                            catalog.Game, "poe1", StringComparison.OrdinalIgnoreCase));
-                    if (solved is not null) break;
+                    foreach (var maximum in new[] { 48, 96, 160, 250 })
+                    {
+                        if (maximum < minimum) continue;
+                        solved = ExactOracle.Solve(
+                            scopeCorpus, pattern, minimum, maximum, timeout,
+                            anchoredFallback: string.Equals(
+                                catalog.Game, "poe1", StringComparison.OrdinalIgnoreCase));
+                        if (solved is not null) break;
+                    }
                 }
                 var chosen = solved ?? reusableCurrent;
                 var coverage = chosen is null

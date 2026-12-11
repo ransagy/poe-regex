@@ -81,7 +81,7 @@
       "label": "% increased Attack Speed"
     },
     {
-      "family": "LocalBaseCriticalStrikeChance",
+      "family": "LocalCriticalStrikeChance",
       "label": "+% to Critical Hit Chance"
     },
     {

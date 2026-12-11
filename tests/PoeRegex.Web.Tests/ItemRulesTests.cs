@@ -68,7 +68,7 @@ public class ItemRulesTests
     [Fact]
     public void Implicit_DoesNotConsumeAffixCapsOrConflictWithExplicit()
     {
-        var implicitMod = Engine.FindMod("MaceImplicitAlwaysHit1")!;
+        var implicitMod = Engine.FindMod("MaceImplicitLocalArmourBreakOnHit1")!;
         var prefix = Engine.ModsForClass("One Hand Mace")
             .First(m => m.GenerationType == "prefix");
         var suffix = Engine.ModsForClass("One Hand Mace")

@@ -63,7 +63,7 @@ public class FromEquippedPolicyTests
     [Fact]
     public void Explain_GlobalScope_ExcludesNotInGameClasses()
     {
-        var explained = new Explainer(Corpus).Explain("\": Dag\"");
+        var explained = new Explainer(Corpus).Explain("\": Cla\"");
         explained.Tokens.Should().ContainSingle();
         explained.Tokens[0].Kind.Should().NotBe("class");
         explained.Tokens[0].Classes.Should().BeEmpty();

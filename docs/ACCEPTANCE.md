@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-12-11; data refreshed from RePoE 3.30.0.4._
+_Last measured: 2026-12-11; PoE2 from ExileData 1.0.0.1, PoE1 from RePoE 3.30.0.4._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -286,6 +286,12 @@ rerun it on a quiet host before treating it as a regression signal.
 
 ## PoE2 class scope and per-class variants
 
+- The 1.0 catalog is built from ExileData `1.0.0.1`: 27 playable classes and
+  2,391 mods. Claw, Flail, One Hand Axe, and Two Hand Axe remain gated even
+  though the raw export marks their bases released; Dagger, One Hand Sword,
+  Two Hand Sword, and TrapTool are in game.
+- Exact table: 823 global patterns, 27 classes, 3,377 class fragments, 0
+  unresolved; the matrix proof covers 4,770 scopes.
 - **All gear** has a `Classes:` chip inside the mod search row, before the
   text field. Empty means every item class; `✓` includes and `⊘` excludes,
   using the same glyphs as the mod picker. Clicking a class cycles neutral →
@@ -332,6 +338,9 @@ rerun it on a quiet host before treating it as a regression signal.
   reconstruction, the Home class menu, 1.0 shield/sword class metadata,
   legacy Shield snapshot/class-scope migration, and the ExileData target-map
   audit.
+- 1.0 known gaps: synthetic six-slot life builds now exceed 250 characters
+  (the UI warns), and query import fails closed for a few new range forms that
+  are not yet in the plain unfactored reverse table, including Thorns.
 
 ## PWA
 

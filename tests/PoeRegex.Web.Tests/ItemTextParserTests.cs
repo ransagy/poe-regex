@@ -41,9 +41,9 @@ public class ItemTextParserTests
         pre.Name.Should().Be("Annealed");
         pre.Tier.Should().Be(4);
         pre.Tags.Should().Equal(["Damage", "Physical", "Attack"]);
-        pre.Lines[0].Rolls.Should().Equal([26, 47]);
-        pre.Lines[0].Ranges.Should().Equal((19, 29), (33, 49));
-        pre.Lines[0].CanonicalText.Should().Be("Adds 26 to 47 Physical Damage");
+        pre.Lines[0].Rolls.Should().Equal([27, 45]);
+        pre.Lines[0].Ranges.Should().Equal((17, 45), (17, 45));
+        pre.Lines[0].CanonicalText.Should().Be("Adds 27 to 45 Physical Damage");
         var suf = item.Mods[1];
         suf.Name.Should().Be("of the Savant");
         suf.Tier.Should().Be(2);

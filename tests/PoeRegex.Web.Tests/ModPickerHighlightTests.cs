@@ -527,10 +527,10 @@ public class ModPickerHighlightTests
         var state = new WorkbenchState();
         var cut = Render(ctx, state, mods);
 
-        cut.Find("#mod-search").Input("Always Hits");
+        cut.Find("#mod-search").Input("Breaks 25 Armour");
 
         var family = ModFamilies.Group(mods)
-            .Single(f => f.IsImplicit && f.Members.Any(m => m.Id == "MaceImplicitAlwaysHit1"));
+            .Single(f => f.IsImplicit && f.Members.Any(m => m.Id == "MaceImplicitLocalArmourBreakOnHit1"));
         cut.FindAll(".mod-sec.implicit-sec").Should().ContainSingle();
         cut.FindAll(".gen-head").Select(x => x.TextContent.Trim())
             .Should().ContainSingle().Which.Should().Be("Implicits");

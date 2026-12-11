@@ -183,19 +183,23 @@ public class AugmentTests
         var iron = Engine.FindMod("augment:RuneEnhance:armour")!;
         iron.StatLines.Should().ContainSingle()
             .Which.Line.Should().Be("16% increased Armour, Evasion and Energy Shield");
-        iron.Classes.Should().BeEquivalentTo(["Buckler", "Focus", "Shield"]);
+        iron.Classes.Should().BeEquivalentTo(
+            ["Buckler", "CrestShield", "Focus", "Targe", "TowerShield"]);
         iron.Classes.Should().NotContain(["Body Armour", "Helmet", "Gloves", "Boots"]);
 
         var body = Engine.FindMod("augment:RuneLife:armour")!;
-        body.StatLines.Should().ContainSingle().Which.Line.Should().Be("+45 to maximum Life");
+        body.StatLines.Should().ContainSingle().Which.Line.Should().Be("+60 to maximum Life");
         body.Classes.Should().Equal(["Focus"]);
 
         Engine.FindMod("augment:RuneStun:armour")!.Classes
-            .Should().BeEquivalentTo(["Focus", "Gloves", "Helmet"]);
+            .Should().BeEquivalentTo([
+                "Body Armour", "Boots", "Buckler", "CrestShield", "Focus",
+                "Gloves", "Helmet", "Targe", "TowerShield"]);
         Engine.FindMod("augment:RuneStun:martial-weapon")!.Classes
-            .Should().BeEquivalentTo(["Bow", "Crossbow"]);
+            .Should().BeEquivalentTo(["Bow", "Crossbow", "TrapTool"]);
         Engine.FindMod("augment:RuneManaRecovery:armour")!.Classes
-            .Should().BeEquivalentTo(["Boots", "Buckler", "Gloves", "Shield"]);
+            .Should().BeEquivalentTo([
+                "Boots", "Buckler", "CrestShield", "Gloves", "Targe", "TowerShield"]);
     }
 
     [Fact]
@@ -246,20 +250,25 @@ public class AugmentTests
                 f.Members.Any(m => m.Id == augment.Anchor.Id));
             var augmentQuery = Engine.CompilePicks([augment.Pick()], [], false, null).Query;
 
+            var augmentLines = augment.Tiers
+                .Select(t => AdvancedStatLine.For(t.Anchor.StatLines[0]))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            var safeCovering = covering.Where(f =>
+            {
+                var query = Engine.CompilePicks([f.Pick()], [], false, null).Query;
+                return augmentLines.All(line =>
+                    ItemMatcher.Match(query, [line]).Match);
+            }).ToList();
             if (covering.Count == 0)
             {
                 unionAugment.Should().NotBeNull(
-                    $"{augment.Key} has no single non-augment row that covers its patterns");
+                    $"{augment.Key} has no non-augment row with the same patterns");
             }
-            else
+            else if (unionAugment is null)
             {
-                unionAugment.Should().BeNull($"{augment.Key} is redundant in the All-gear union");
-                var augmentLine = AdvancedStatLine.For(augment.Anchor.StatLines[0]);
-                covering.Any(f => ItemMatcher.Match(
-                        Engine.CompilePicks([f.Pick()], [], false, null).Query,
-                        [augmentLine]).Match)
-                    .Should().BeTrue(
-                        $"{augment.Key} is only safe to hide when a visible row matches its line");
+                safeCovering.Should().NotBeEmpty(
+                    $"{augment.Key} is only safe to hide when a visible row matches every tier");
             }
         }
     }
@@ -318,14 +327,17 @@ public class AugmentTests
             .Where(r => r.QuerySelector(".fam-text")?.TextContent.Trim() ==
                         "Causes % increased Stun Buildup")
             .ToList();
-        stunBuildup.Should().ContainSingle(
-            "the normal suffix and the Stone Rune share one query");
-        stunBuildup[0].QuerySelector(".mod-source").Should().BeNull(
-            "the retained row is the normal suffix, not the rune");
+        stunBuildup.Should().HaveCount(2,
+            "the normal suffix and the lower Stone Rune tier are distinct");
+        stunBuildup.Count(r => r.QuerySelector(".mod-source") is null)
+            .Should().Be(1, "the normal suffix is retained");
+        stunBuildup.Count(r =>
+                r.QuerySelector(".mod-source")?.TextContent.Contains("Stone Rune") == true)
+            .Should().Be(1, "the rune stays because its 20% tier is not covered");
 
         cut.FindAll(".fam-row .fam-text")
             .Select(e => e.TextContent.Trim())
-            .Should().Contain("Gain additional Stun Threshold equal to % of maximum Energy Shield",
+            .Should().Contain("Add % of maximum Energy Shield to your Stun Threshold",
                 "the Wand/Staff Stone Rune effect has no normal-family equivalent");
 
         cut.Find("#mod-search").Input("flask");

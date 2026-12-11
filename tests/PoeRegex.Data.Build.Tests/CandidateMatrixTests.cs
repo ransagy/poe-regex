@@ -16,7 +16,7 @@ public class CandidateMatrixTests
         var catalog = new FileCatalogSource(
             Path.Combine(root, "data", "catalogs", "poe2.catalog.json")).Load();
         var mod = catalog.Mods.First(m => m.Id.StartsWith("ReducedExtraDamageFromCrits"));
-        mod.Classes.Should().Contain("Shield");
+        mod.Classes.Should().Contain("Targe");
         mod.Classes.Should().NotContain("Buckler",
             "the only Buckler base with the str_dex_shield tag is unique-only");
     }

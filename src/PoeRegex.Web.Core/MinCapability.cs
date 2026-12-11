@@ -38,7 +38,16 @@ public static class MinCapability
     {
         if (!MayAcceptMin(pick, findMod)) return false;
         var baseQuery = compiler.Compile(Spec(pick, itemClass, null)).Query;
-        var minQuery = compiler.Compile(Spec(pick, itemClass, 1)).Query;
+        // A minimum below the tier's own floor cannot change the text. Probe
+        // inside the tier so broad 1-2 and 120-139 fragments both answer
+        // honestly instead of treating every tier as non-thresholdable.
+        var anchor = findMod(pick.ModId);
+        var min = 1.0;
+        if (anchor?.StatLines.FirstOrDefault() is { } line)
+            min = line.MinValue >= line.MaxValue
+                ? line.MinValue
+                : Math.Min(line.MaxValue, line.MinValue + 1);
+        var minQuery = compiler.Compile(Spec(pick, itemClass, min)).Query;
         return !string.Equals(baseQuery, minQuery, StringComparison.Ordinal);
     }
 

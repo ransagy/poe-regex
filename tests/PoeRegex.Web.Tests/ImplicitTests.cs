@@ -19,37 +19,41 @@ public class ImplicitTests
         var implicitMods = Engine.PlayableMods()
             .Where(m => m.Source == "implicit")
             .ToList();
-        implicitMods.Should().HaveCount(94);
+        implicitMods.Should().HaveCount(176);
         implicitMods.Should().OnlyContain(m =>
             m.GenerationType == "implicit" && m.Classes.Count > 0);
         implicitMods
             .SelectMany(m => m.StatLines)
             .Select(sl => sl.Pattern)
             .Distinct(StringComparer.Ordinal)
-            .Should().HaveCount(85);
+            .Should().HaveCount(156);
 
         var ordinary = Engine.PlayableMods()
             .Where(m => m.Source is not ("implicit" or "augment"))
             .ToList();
         foreach (var mod in implicitMods)
-        foreach (var line in mod.StatLines)
         foreach (var cls in mod.Classes)
-            ordinary.Should().NotContain(m =>
+        {
+            var entirelyCovered = mod.StatLines.All(line =>
+                ordinary.Any(m =>
                     m.Classes.Contains(cls) &&
-                    m.StatLines.Any(sl => sl.Pattern == line.Pattern),
-                $"{mod.Id} must not duplicate a normal family on {cls}");
+                    m.StatLines.Any(sl => sl.Pattern == line.Pattern)));
+            entirelyCovered.Should().BeFalse(
+                $"{mod.Id} must add at least one non-normal line on {cls}");
+        }
 
-        var always = Engine.FindMod("MaceImplicitAlwaysHit1")!;
-        always.Classes.Should().Equal(["One Hand Mace"]);
-        always.StatLines.Should().ContainSingle()
-            .Which.Line.Should().Be("Always Hits");
+        var armourBreak = Engine.FindMod("MaceImplicitLocalArmourBreakOnHit1")!;
+        armourBreak.Classes.Should().Equal(["One Hand Mace"]);
+        armourBreak.StatLines.Should().ContainSingle()
+            .Which.Line.Should().Be("Breaks 25 Armour on Hit");
     }
 
     [Fact]
     public void ImplicitFamily_IsItsOwnKindAndSource()
     {
         var family = ModFamilies.Group(Engine.ModsForClass("One Hand Mace"))
-            .Single(f => f.Key == "implicit:Always Hits");
+            .Single(f => f.IsImplicit &&
+                         f.Members.Any(m => m.Id == "MaceImplicitLocalArmourBreakOnHit1"));
 
         family.Kind.Should().Be("implicit");
         family.IsImplicit.Should().BeTrue();
@@ -63,7 +67,7 @@ public class ImplicitTests
     [Fact]
     public void ImplicitPick_CompilesOnItsClass()
     {
-        var mod = Engine.FindMod("MaceImplicitAlwaysHit1")!;
+        var mod = Engine.FindMod("MaceImplicitLocalArmourBreakOnHit1")!;
         var compiled = Engine.CompilePicks(
             [new WantedMod(mod.Id)], [], matchAll: false, itemClass: "One Hand Mace");
 

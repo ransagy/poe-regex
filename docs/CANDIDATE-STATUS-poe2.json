@@ -1,41 +1,44 @@
 {
   "game": "poe2",
-  "dataVersion": "2026-11-25",
+  "dataVersion": "1.0.0.1",
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-11-25 13:29:57Z",
-  "matrixGenerated": "2026-11-25 13:26:10Z",
+  "generatedAt": "2026-12-11 11:22:58Z",
+  "matrixGenerated": "2026-12-11 10:39:15Z",
   "files": {
     "catalog": {
       "path": "data/catalogs/poe2.catalog.json",
-      "bytes": 1304159,
-      "sha256": "ba2aa840b6bcc694bea1da32a1b9e0aec07e5cf8615aa928fe56c4dda31ee713"
+      "bytes": 1416999,
+      "sha256": "30201eefa90cb0bbd073ae445e42e0e38425524fbaeb6b09b622e1e88e64c86c"
     },
     "matrix": {
       "path": "docs/CANDIDATE-MATRIX-poe2.html",
-      "bytes": 1771942,
-      "sha256": "6402673f0286aafdecbff757f27c984d8f2d3802904880a0058ff15d46483638"
+      "bytes": 1867449,
+      "sha256": "76a0fc4aa0bc6b61fe2f43ae4e6842bf74f471cdf8db59c3686007755fee95d8"
     },
     "table": {
       "path": "data/catalogs/poe2.fragments.json",
-      "bytes": 2016805,
-      "sha256": "5dec3ce70286626801e777a047b5fe7d2134a033425e8f621764e3778f74c09b"
+      "bytes": 2550480,
+      "sha256": "ce1e247a7d39f66f07af10b0082e00845705503b5cc7a77fbe7ccde8caa6bc9b"
     }
   },
   "matrix": {
-    "families": 771,
-    "patterns": 1050,
-    "scopes": 2658,
+    "families": 880,
+    "patterns": 1161,
+    "scopes": 3223,
     "coverage": {
-      "class/current-only": 866,
-      "global/current-only": 1050,
-      "per-class/current-only": 742
+      "class/current-only": 703,
+      "class/strict": 562,
+      "global/current-only": 785,
+      "global/strict": 376,
+      "per-class/current-only": 534,
+      "per-class/strict": 263
     },
     "bounds": {
-      "250": 2658
+      "250": 3223
     },
-    "boundCompleteCurrentOnly": 2658,
+    "boundCompleteCurrentOnly": 2022,
     "longCurrentOnlyCount": 0,
     "longCurrentOnly": []
   },
@@ -46,30 +49,36 @@
     "Boots": "Boo",
     "Bow": "Bow",
     "Buckler": "Bu",
+    "CrestShield": "Cre",
     "Crossbow": "Cro",
+    "Dagger": "Dag",
     "Focus": "Fo",
     "Gloves": "Gl",
     "Helmet": "Hel",
     "One Hand Mace": "On.+M",
+    "One Hand Sword": "O.+o",
     "Quiver": "Qui",
     "Ring": "Ri",
     "Sceptre": "Sce",
-    "Shield": "Shi.+s",
     "Spear": "Spea",
     "Staff": "Stav",
     "Talisman": "Tal",
+    "Targe": "Tar",
+    "TowerShield": "To",
+    "TrapTool": "Traps",
     "Two Hand Mace": "Tw.+M",
+    "Two Hand Sword": "Tw.+o",
     "Wand": "Wan",
     "Warstaff": "Qua"
   },
   "table": {
-    "global": 724,
-    "classes": 21,
-    "classFragments": 2480,
+    "global": 823,
+    "classes": 27,
+    "classFragments": 3377,
     "unresolvedGlobal": 0,
     "unresolvedClass": 0,
-    "classAnchors": 21,
-    "classGroups": 4
+    "classAnchors": 27,
+    "classGroups": 6
   },
   "status": {
     "stale": false,
@@ -81,9 +90,9 @@
       "path": "docs/CANDIDATE-PROOF-poe2.json",
       "grammarVersion": "quoted-shortest-v1",
       "targetModel": "advanced-ranges-v1",
-      "matrixSha256": "6402673f0286aafdecbff757f27c984d8f2d3802904880a0058ff15d46483638",
-      "checkedScopes": 3734,
-      "workScopes": 3734,
+      "matrixSha256": "76a0fc4aa0bc6b61fe2f43ae4e6842bf74f471cdf8db59c3686007755fee95d8",
+      "checkedScopes": 4770,
+      "workScopes": 4770,
       "failed": 0,
       "proven": true
     }

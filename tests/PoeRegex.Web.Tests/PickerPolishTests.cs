@@ -169,7 +169,7 @@ public class PickerPolishTests
             .Add(x => x.State, state));
 
         var label = cut.Find(".bd-row.inc .bd-text").TextContent;
-        label.Should().Contain("100–214");
+        label.Should().Contain("120–250");
         label.Should().NotContain("or better");
         cut.FindAll(".bd-min").Should().HaveCount(2);
         cut.Find("#min-global-" + pick.ModId + "-r").Should().NotBeNull();
@@ -385,11 +385,11 @@ public class PickerPolishTests
 
         cut.FindAll(".bd-min").Should().HaveCount(2,
             "an exact ranged tier has a min/max even when its short name is chosen");
-        await cut.Find($"#min-body-{tier.Anchor.Id}-n-Virile").ChangeAsync("110");
+        await cut.Find($"#min-body-{tier.Anchor.Id}-n-Virile").ChangeAsync("125");
 
         var pick = state.CriteriaFor("body").Included.Should().ContainSingle().Subject;
         pick.IsTierRange.Should().BeTrue("the first filter converts the name pick");
-        pick.MinValue.Should().Be(110);
+        pick.MinValue.Should().Be(125);
         pick.MaxValue.Should().BeNull();
 
         var query = engine.Combine(
@@ -397,10 +397,10 @@ public class PickerPolishTests
                 (IEnumerable<WantedMod>)state.CriteriaFor("body").Included, false)],
             [], allowOverflow: true).Query;
         ItemMatcher.Match(query,
-            ["Item Class: Body Armours", "+110(100-119) to maximum Life"]).Match
+            ["Item Class: Body Armours", "+125(120-139) to maximum Life"]).Match
             .Should().BeTrue();
         ItemMatcher.Match(query,
-            ["Item Class: Body Armours", "+109(100-119) to maximum Life"]).Match
+            ["Item Class: Body Armours", "+124(120-139) to maximum Life"]).Match
             .Should().BeFalse();
     }
 
@@ -423,7 +423,7 @@ public class PickerPolishTests
 
         cut.Find(".bd-row.inc .bd-text").TextContent.Should().Contain("\"Virile\" or better");
         cut.Find(".bd-row.inc .bd-detail").TextContent
-            .Should().Contain("= +100–214 to maximum Life");
+            .Should().Contain("= +120–250 to maximum Life");
     }
 
     [Fact]
@@ -557,13 +557,15 @@ public class PickerPolishTests
     public void Engine_CanApplyMin_OnlyForPicksWhoseFragmentChanges()
     {
         var engine = new EngineService();
-        engine.CanApplyMin(new WantedMod("IncreasedLife6"), null).Should().BeTrue();
+        var families = ModFamilies.Group(engine.PlayableMods());
+        var minPick = new WantedMod(
+            "AbyssModBeltAmanamuPrefixChanceToNotConsumeCharmCharges");
+        engine.CanApplyMin(minPick, null).Should().BeTrue();
         engine.CanApplyMin(new WantedMod("IncreasedLife1", ["Hale"]), null)
             .Should().BeFalse("a name pick never carries a minimum");
 
-        var families = ModFamilies.Group(engine.PlayableMods());
-        engine.CanApplyMin(families.First(f => f.Key == "IncreasedLife").Pick(), null)
-            .Should().BeTrue("the family fragments all carry a thresholdable value");
+        engine.CanApplyMin(minPick, null)
+            .Should().BeTrue("the precomputed desecrated range carries a thresholdable value");
         engine.CanApplyMin(families.First(f => f.Key == "MovementVelocity").Pick(), null)
             .Should().BeFalse("its precomputed fragment already covers every roll");
     }
@@ -641,9 +643,11 @@ public class PickerPolishTests
     public async Task Engine_ValuePathReady_GatesTheExactMinProbe()
     {
         var engine = new EngineService();
+        var minPick = new WantedMod(
+            "AbyssModBeltAmanamuPrefixChanceToNotConsumeCharmCharges");
         engine.ValuePathReady.Should().BeFalse("drawing a chip must not load the value corpus");
-        engine.MayAcceptMin(new WantedMod("IncreasedLife6")).Should().BeTrue();
-        engine.PrecomputedMinCapability(new WantedMod("IncreasedLife6"), null)
+        engine.MayAcceptMin(minPick).Should().BeTrue();
+        engine.PrecomputedMinCapability(minPick, null)
             .Should().BeTrue("the shipped table answers without the corpus");
 
         await engine.PrewarmValuePathAsync(null);
@@ -651,7 +655,7 @@ public class PickerPolishTests
         engine.ValuePathReady.Should().BeTrue();
         engine.IsValueScopeReady(null).Should().BeTrue();
         engine.IsValueScopeReady("Ring").Should().BeFalse("only the warmed scope may probe");
-        engine.CanApplyMin(new WantedMod("IncreasedLife6"), null).Should().BeTrue();
+        engine.CanApplyMin(minPick, null).Should().BeTrue();
     }
 
     [Fact]

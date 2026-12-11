@@ -45,7 +45,7 @@ public class ItemMappingTests
     [Fact]
     public void MapLine_LightningDamage_MatchesSnapping()
     {
-        AssertMapsTo("Crossbows", "Adds 2(1-3) to 43(31-43) Lightning Damage", "Snapping");
+        AssertMapsTo("Crossbows", "Adds 2(1-30) to 30(1-30) Lightning Damage", "Snapping");
     }
 
     [Fact]
@@ -274,10 +274,10 @@ public class ItemMappingTests
     {
         var mapping = MapItemLine(
             "One Hand Maces", "{ Suffix Modifier \"of Disaster\" }",
-            "+3(2-3)% to Critical Hit Chance");
+            "36(27-36)% increased Critical Hit Chance");
 
         mapping.Approximate.Should().BeFalse();
-        mapping.ModIds.Should().Contain("LocalCriticalStrikeChance3");
+        mapping.ModIds.Should().Contain("LocalIncreasedCriticalStrikeChance3");
     }
 
     [Fact]

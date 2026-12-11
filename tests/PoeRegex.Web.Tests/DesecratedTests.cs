@@ -19,7 +19,7 @@ public class DesecratedTests
             .Where(m => m.Source == "desecrated")
             .ToList();
 
-        desecrated.Should().HaveCount(197);
+        desecrated.Should().HaveCount(241);
         desecrated.Should().OnlyContain(m =>
             m.GenerationType == "prefix" || m.GenerationType == "suffix");
         desecrated.Should().OnlyContain(m => m.Classes.Count > 0);

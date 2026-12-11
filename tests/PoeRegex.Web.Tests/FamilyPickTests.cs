@@ -107,14 +107,14 @@ public class FamilyPickTests
     public void Group_ColdWeaponPrefix_MergesOneHandAndTwoHandTiers()
     {
         var fam = ModFamilies.Group(Engine.PlayableMods())
-            .First(f => f.Key == "ColdDamageWeaponPrefix");
-        var snowy = fam.Tiers.First(t => t.Name == "Snowy");
-        snowy.Members.Should().HaveCount(2, "wand/focus and staff variants share the name");
-        fam.DisplayText.Should().Be("% increased Cold Damage");
-        fam.NamesFrom(snowy).Should().Equal(
-            ["Snowy", "Hailing", "Arctic", "Crystalline", "Cryomancer's"],
+            .First(f => f.Key == "LocalColdDamage");
+        var frigid = fam.Tiers.First(t => t.Name == "Frigid");
+        frigid.Members.Should().HaveCount(2, "one-hand and two-hand variants share the name");
+        fam.DisplayText.Should().Contain("Cold Damage");
+        fam.NamesFrom(frigid).Should().Contain(
+            ["Frigid", "Freezing", "Frozen", "Glaciated", "Polar", "Entombing", "Crystalising"],
             "tier-or-better is by required level, never game tier numbers");
-        fam.NamesFrom(fam.Tiers[^1]).Should().Equal(["Cryomancer's"]);
+        fam.NamesFrom(fam.Tiers[^1]).Should().Equal(["Crystalising"]);
     }
 
     [Fact]
@@ -153,12 +153,12 @@ public class FamilyPickTests
     [Fact]
     public void PlainPick_CompilesStatFragment_NamePick_CompilesAffixLiteral()
     {
-        var snowy = Engine.FindMod("ColdDamagePrefixOnWeapon4")!;
-        var statLine = AdvancedStatLine.For(snowy.StatLines[0]);
-        const string header = "{ Prefix Modifier \"Snowy\" (Tier: 4) — Elemental, Cold, Ailment }";
+        var frigid = Engine.FindMod("LocalAddedColdDamage4")!;
+        var statLine = AdvancedStatLine.For(frigid.StatLines[0]);
+        const string header = "{ Prefix Modifier \"Frigid\" (Tier: 4) — Elemental, Cold, Ailment }";
 
-        var plain = Engine.Compile(new WantedMod(snowy.Id).Requirements(), []);
-        var exact = Engine.Compile(new WantedMod(snowy.Id, ["Snowy"]).Requirements(), []);
+        var plain = Engine.Compile(new WantedMod(frigid.Id).Requirements(), []);
+        var exact = Engine.Compile(new WantedMod(frigid.Id, ["Frigid"]).Requirements(), []);
 
         plain.Query.Should().NotBe(exact.Query);
         ItemMatcher.Match(plain.Query, [statLine]).Match.Should().BeTrue(
@@ -175,15 +175,15 @@ public class FamilyPickTests
     public void TierOrBetter_MatchesEveryNameViaLabMatcher()
     {
         var fam = ModFamilies.Group(Engine.PlayableMods())
-            .First(f => f.Key == "ColdDamageWeaponPrefix");
-        var snowy = fam.Tiers.First(t => t.Name == "Snowy");
-        var pick = new WantedMod(snowy.Anchor.Id, fam.NamesFrom(snowy));
+            .First(f => f.Key == "LocalColdDamage");
+        var frigid = fam.Tiers.First(t => t.Name == "Frigid");
+        var pick = new WantedMod(frigid.Anchor.Id, fam.NamesFrom(frigid));
         var query = Engine.Compile(pick.Requirements(), []).Query;
 
         static string Header(string name) => $"{{ Prefix Modifier \"{name}\" (Tier: 4) — Elemental, Cold, Ailment }}";
-        foreach (var name in fam.NamesFrom(snowy))
+        foreach (var name in fam.NamesFrom(frigid))
             ItemMatcher.Match(query, [Header(name)]).Match.Should().BeTrue($"\"{name}\" is in the set");
-        ItemMatcher.Match(query, [Header("Bitter")]).Match.Should().BeFalse(
+        ItemMatcher.Match(query, [Header("Icy")]).Match.Should().BeFalse(
             "tiers below the pick are not included");
     }
 
@@ -211,15 +211,15 @@ public class FamilyPickTests
     [Fact]
     public void BuiltItem_RehealAddsHeaders_NameQueryMatches()
     {
-        var mod = Engine.FindMod("ColdDamagePrefixOnWeapon4")!;
+        var mod = Engine.FindMod("LocalAddedColdDamage4")!;
         var parsed = new ParsedItem("Foci", "Magic", "Built Focus", [], null, null, null, null, false, []);
         var item = new TestItem { Name = parsed.Name!, ClassId = "Focus", Parsed = parsed, Built = true };
         var statLine = AdvancedStatLine.For(mod.StatLines[0]);
         item.Mapped.Add(new MappedLine(statLine, statLine, [], [mod.Id], mod.Id));
 
         item.Reheal(Engine).Should().BeTrue();
-        item.MatchLines().Should().Contain("{ Prefix Modifier \"Snowy\" }");
-        ItemMatcher.Match("\"Snowy\"", item.MatchLines()).Match.Should().BeTrue();
+        item.MatchLines().Should().Contain("{ Prefix Modifier \"Frigid\" }");
+        ItemMatcher.Match("\"Frigid\"", item.MatchLines()).Match.Should().BeTrue();
     }
 
     [Fact]

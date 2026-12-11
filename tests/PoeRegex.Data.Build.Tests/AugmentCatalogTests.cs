@@ -37,7 +37,8 @@ public class AugmentCatalogTests
 
         targets["Weapon"].Should().Contain(["Wand", "Staff", "Sceptre", "Bow", "One Hand Mace"]);
         targets["All Equipment"].Should().Contain([
-            "Wand", "Staff", "Sceptre", "Body Armour", "Helmet", "Gloves", "Boots", "Shield",
+            "Wand", "Staff", "Sceptre", "Body Armour", "Helmet", "Gloves", "Boots",
+            "TowerShield", "CrestShield", "Targe",
         ]);
         targets["All Equipment"].Should().NotContain(["Belt", "Amulet", "Ring", "Quiver"]);
         targets["Martial Weapon"].Should().NotContain(["Wand", "Staff", "Sceptre"]);
@@ -56,7 +57,7 @@ public class AugmentCatalogTests
         AugmentCatalogBuilder.ResolveTarget(targets, "Crossbow, Bow or Spear")
             .Should().BeEquivalentTo(["Crossbow", "Bow", "Spear"]);
         AugmentCatalogBuilder.ResolveTarget(targets, "Shields and Bucklers")
-            .Should().BeEquivalentTo(["Shield", "Buckler"]);
+            .Should().BeEquivalentTo(["TowerShield", "CrestShield", "Targe", "Buckler"]);
         AugmentCatalogBuilder.ResolveTarget(targets, "Martial Weapon, Wand or Staff")
             .Should().Contain(["One Hand Mace", "Wand", "Staff"]);
         Assert.Throws<InvalidOperationException>(

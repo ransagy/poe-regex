@@ -427,17 +427,23 @@ public static class ModFamilies
         // selectable. Per-slot views still show the rune where it is the only
         // source. The pattern signature is the exact set key, so this is a
         // set lookup rather than a scan-and-compare over every normal family.
-        private readonly HashSet<string> _nonAugmentSignatures;
+        // Pattern equality alone is not enough for augments: a desecrated
+        // Belt 10-18% charm effect and a bonded 15% effect share a pattern.
+        // Keep the augment unless a covering family's value range spans the
+        // augment's whole range.
+        private readonly Dictionary<string, List<ModFamily>> _nonAugmentBySignature;
         private readonly List<(string Key, List<ModFamily> Families)> _groups;
         private int _index;
 
         public UnionBuilder(IReadOnlyList<ModFamily> families)
         {
-            _nonAugmentSignatures = families
+            _nonAugmentBySignature = families
                 .Where(f => !f.IsAugmentLike)
-                .Select(SignatureOf)
-                .Where(signature => signature.Length > 0)
-                .ToHashSet(StringComparer.Ordinal);
+                .Select(f => (Signature: SignatureOf(f), Family: f))
+                .Where(x => x.Signature.Length > 0)
+                .GroupBy(x => x.Signature, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Family).ToList(),
+                    StringComparer.Ordinal);
 
             _groups = families
                 .GroupBy(UnionKeyOf)
@@ -505,9 +511,38 @@ public static class ModFamilies
                 IsUnion = true,
             };
             if (union.IsAugmentLike &&
-                _nonAugmentSignatures.Contains(SignatureOf(union)))
+                _nonAugmentBySignature.TryGetValue(SignatureOf(union), out var covering) &&
+                covering.Any(f => CoversValueRange(f, union)))
                 return null;
             return union;
+        }
+
+        private static bool CoversValueRange(ModFamily covering, ModFamily augment)
+        {
+            var cover = RangesOf(covering);
+            foreach (var (pattern, range) in RangesOf(augment))
+            {
+                if (!cover.TryGetValue(pattern, out var candidate)) return false;
+                if (candidate.Min > range.Min || candidate.Max < range.Max) return false;
+            }
+            return true;
+        }
+
+        private static Dictionary<string, (double Min, double Max)> RangesOf(
+            ModFamily family)
+        {
+            var ranges = new Dictionary<string, (double Min, double Max)>(
+                StringComparer.Ordinal);
+            foreach (var line in family.Members.SelectMany(m => m.StatLines))
+            {
+                if (ranges.TryGetValue(line.Pattern, out var existing))
+                    ranges[line.Pattern] = (
+                        Math.Min(existing.Min, line.MinValue),
+                        Math.Max(existing.Max, line.MaxValue));
+                else
+                    ranges[line.Pattern] = (line.MinValue, line.MaxValue);
+            }
+            return ranges;
         }
     }
 

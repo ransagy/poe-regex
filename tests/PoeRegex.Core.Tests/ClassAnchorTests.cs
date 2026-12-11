@@ -35,7 +35,7 @@ public class ClassAnchorTests
     [Theory]
     [InlineData("One Hand Mace", "On.+M")]
     [InlineData("Two Hand Mace", "Tw.+M")]
-    [InlineData("Shield", "Shi.+s")]
+    [InlineData("One Hand Sword", "O.+o")]
     public void ShortWildcardAnchors_AreExactAndQuiet(string classId, string anchor)
     {
         var corpus = RealCatalog.Corpus();
