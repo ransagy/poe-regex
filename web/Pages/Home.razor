@@ -159,7 +159,14 @@
                             <SlotClassMenu State="State" SlotId="@focus" Options="ClassOptions(focus).ToList()" />
                         }
                     </div>
-                    <ModPicker State="State" Scope="@focus" Mods="@RailMods" />
+                    @if ((focus is "weapon" or "offhand") && State.ActiveVariantIndex(focus) < 0)
+                    {
+                        <p class="col-empty">Choose a class to see the mods it can roll.</p>
+                    }
+                    else
+                    {
+                        <ModPicker State="State" Scope="@focus" Mods="@RailMods" />
+                    }
                 }
                 else
                 {
@@ -692,10 +699,12 @@
 
     private IReadOnlyList<ModEntry> BuildRailMods()
     {
+        var focus = State.FocusedSlot;
+        var focusHasClass = focus is not null && State.ActiveVariantIndex(focus) >= 0;
         var baseMods = State.Mode == "simple"
             ? Engine.PlayableMods()
-            : State.FocusedSlot is { } focus
-                ? Engine.ModsForClass(State.SlotClassOrDefault(focus))
+            : focusHasClass
+                ? Engine.ModsForClass(State.SlotClassOrDefault(focus!))
                 : [];
         if (baseMods.Count == 0) return baseMods;
 
@@ -708,8 +717,8 @@
         }
         var criteria = State.Mode == "simple"
             ? State.Global
-            : State.FocusedSlot is { } activeSlot
-                ? State.CriteriaFor(activeSlot)
+            : focusHasClass
+                ? State.CriteriaFor(focus!)
                 : null;
         if (criteria is null) return baseMods;
         foreach (var pick in criteria.Included) AddPick(pick);
@@ -721,9 +730,7 @@
             return baseMods;
         }
 
-        var scopeClass = State.FocusedSlot is { } focused
-            ? State.SlotClassOrDefault(focused)
-            : "";
+        var scopeClass = focusHasClass ? State.SlotClassOrDefault(focus!) : "";
         var key = $"{State.Mode}\u0001{State.FocusedSlot}\u0001{scopeClass}\u0001{string.Join("\u0001", ids)}";
         if (_railModsKey == key && _railMods is not null) return _railMods;
 
@@ -746,8 +753,8 @@
     {
         var playable = Engine.InGameClasses().ToList();
         var allowed = SlotClasses.AllowedFor(slotId, playable.Select(c => c.Id), Games.Current).ToHashSet();
-        var current = State.SlotClassOrDefault(slotId);
-        return playable.Where(c => allowed.Contains(c.Id) || c.Id == current);
+        var current = State.ActiveVariantIndex(slotId) >= 0 ? State.SlotClassOrDefault(slotId) : null;
+        return playable.Where(c => allowed.Contains(c.Id) || (current is not null && c.Id == current));
     }
 
     private async Task ResetWorkbench()

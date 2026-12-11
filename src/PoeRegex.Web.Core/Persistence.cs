@@ -33,16 +33,19 @@ public sealed record WorkbenchSnapshot(
             state.Mode,
             null, // single mode retired; kept for loading v2 snapshots
             state.FocusedSlot,
-            state.Slots.OrderBy(kv => RankOf(rank, kv.Key))
+            state.Slots.Where(kv => state.VariantsFor(kv.Key).Count > 0)
+                .OrderBy(kv => RankOf(rank, kv.Key))
                 .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
             state.Global,
             state.TestItems.ToList(),
             state.ExternalIncludes.ToList(),
             game,
-            state.SlotVariants.OrderBy(kv => RankOf(rank, kv.Key))
+            state.SlotVariants.Where(kv => kv.Value.Count > 0)
+                .OrderBy(kv => RankOf(rank, kv.Key))
                 .ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal),
-            state.SlotVariants.Keys.OrderBy(slot => RankOf(rank, slot))
-                .ToDictionary(slot => slot, state.ActiveVariantIndex, StringComparer.Ordinal));
+            state.SlotVariants.Where(kv => kv.Value.Count > 0)
+                .OrderBy(kv => RankOf(rank, kv.Key))
+                .ToDictionary(kv => kv.Key, kv => state.ActiveVariantIndex(kv.Key), StringComparer.Ordinal));
     }
 
     private static Dictionary<string, int> SlotRank() =>
@@ -138,6 +141,7 @@ public sealed record WorkbenchSnapshot(
                         mine.NormalizeMatchAll();
                         return mine;
                     })
+                    .Where(v => v.ClassId.Length > 0)
                     .ToList();
                 if (restored.Count == 0) continue;
                 var active = snap.ActiveVariants is not null &&
@@ -151,16 +155,18 @@ public sealed record WorkbenchSnapshot(
         {
             if (GearSlot.ById(slot) is null) continue;
             if (variantSlots is not null && variantSlots.ContainsKey(slot)) continue;
-            var mine = state.CriteriaFor(slot);
-            if (crit.ClassId.Length > 0) mine.ClassId = crit.ClassId;
-            mine.Included.Clear();
+            var mine = new SlotCriteria
+            {
+                ClassId = crit.ClassId.Length > 0 ? crit.ClassId : state.SlotClassOrDefault(slot),
+            };
+            if (mine.ClassId.Length == 0) continue;
             mine.Included.AddRange(Picks(snap, crit.Included, knownMod, removed));
-            mine.Excluded.Clear();
             mine.Excluded.AddRange(
                 KnownExclusions(crit.Excluded, knownExclusion ?? knownMod, removed));
             mine.ClassScope.CopyFrom(crit.ClassScope);
             mine.MatchAll = crit.MatchAll;
             mine.NormalizeMatchAll();
+            state.SetVariants(slot, [mine], 0);
         }
         state.Global.Included.Clear();
         state.Global.Included.AddRange(Picks(snap, snap.Global.Included, knownMod, removed));

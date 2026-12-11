@@ -289,6 +289,7 @@ public class WorkbenchStateTests
     {
         var state = new WorkbenchState();
         const string anchor = "ColdDamagePrefixOnWeapon4";
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", anchor);                       // any tier
         state.AddInclude("weapon", new WantedMod(anchor, ["Snowy"])); // exact tier
         state.AddInclude("weapon", new WantedMod(anchor, ["Snowy"])); // dup ignored
@@ -326,10 +327,12 @@ public class WorkbenchStateTests
         var state = new WorkbenchState();
         state.SlotClassOrDefault("body").Should().Be("Body Armour");
         state.SlotClassOrDefault("ring2").Should().Be("Ring");
+        state.SlotClassOrDefault("weapon").Should().BeEmpty();
+        state.SlotClassOrDefault("offhand").Should().BeEmpty();
         state.SetSlotClass("body", "Helmet");
         state.SlotClassOrDefault("body").Should().Be("Helmet");
         state.CriteriaFor("body").ClassId.Should().Be("Helmet");
-        Assert.Throws<KeyNotFoundException>(() => state.CriteriaFor("bogus"));
+        Assert.Throws<InvalidOperationException>(() => state.CriteriaFor("bogus"));
         Assert.Throws<ArgumentOutOfRangeException>(() => state.SetSlotClass("bogus", "Ring"));
     }
 }

@@ -194,7 +194,10 @@ public sealed class WorkbenchState
     public WorkbenchState()
     {
         foreach (var (slot, cls) in DefaultClasses)
-            SetDefaultVariant(slot, cls);
+        {
+            if (CanHoldVariants(slot)) ClearSlotVariants(slot);
+            else SetDefaultVariant(slot, cls);
+        }
     }
 
     private void SetDefaultVariant(string slot, string classId)
@@ -203,6 +206,13 @@ public sealed class WorkbenchState
         SlotVariants[slot] = [crit];
         _activeVariant[slot] = 0;
         Slots[slot] = crit;
+    }
+
+    private void ClearSlotVariants(string slot)
+    {
+        SlotVariants[slot] = [];
+        _activeVariant[slot] = -1;
+        Slots.Remove(slot);
     }
 
     /// <summary>
@@ -241,9 +251,15 @@ public sealed class WorkbenchState
     public SlotCriteria CriteriaFor(string? slot, int? variant = null)
     {
         if (slot is null) return Global;
-        if (variant is null) return Slots[slot];
+        if (variant is null)
+        {
+            if (Slots.TryGetValue(slot, out var active)) return active;
+            throw new InvalidOperationException($"No class is selected for slot '{slot}'.");
+        }
         var variants = VariantsFor(slot);
-        return variant >= 0 && variant < variants.Count ? variants[variant.Value] : Slots[slot];
+        if (variant >= 0 && variant < variants.Count) return variants[variant.Value];
+        if (Slots.TryGetValue(slot, out var fallback)) return fallback;
+        throw new InvalidOperationException($"No class variant {variant} is selected for slot '{slot}'.");
     }
 
     public void SetMode(string mode)
@@ -381,7 +397,7 @@ public sealed class WorkbenchState
         Slots[slotId] = crit;
     }
 
-    /// <summary>Removes a variant; the last remaining variant is cleared instead of removed.</summary>
+    /// <summary>Removes a variant; removing the last one leaves the slot with no class.</summary>
     public void RemoveSlotVariant(string slotId, int index)
     {
         if (!CanHoldVariants(slotId)) return;
@@ -389,25 +405,28 @@ public sealed class WorkbenchState
         if (index < 0 || index >= variants.Count) return;
         if (variants.Count == 1)
         {
-            variants[0].Included.Clear();
-            variants[0].Excluded.Clear();
-            variants[0].MatchAll = false;
+            ClearSlotVariants(slotId);
+            Notify();
+            return;
         }
-        else
-        {
-            variants.RemoveAt(index);
-            if (_activeVariant[slotId] >= variants.Count)
-                _activeVariant[slotId] = variants.Count - 1;
-        }
+        var active = Math.Max(0, _activeVariant[slotId]);
+        variants.RemoveAt(index);
+        if (active > index) active--;
+        _activeVariant[slotId] = Math.Clamp(active, 0, variants.Count - 1);
         Slots[slotId] = variants[_activeVariant[slotId]];
         Notify();
     }
 
-    /// <summary>Drops extra variants and clears every slot to one empty class variant.</summary>
+    /// <summary>Drops extra variants; weapon/offhand become empty, other slots keep one class.</summary>
     public void ResetVariantSlots()
     {
         foreach (var slot in GearSlot.All)
         {
+            if (CanHoldVariants(slot.Id))
+            {
+                ClearSlotVariants(slot.Id);
+                continue;
+            }
             var classId = SlotClassOrDefault(slot.Id);
             SetDefaultVariant(slot.Id, classId.Length > 0 ? classId : DefaultClasses[slot.Id]);
         }
@@ -416,7 +435,12 @@ public sealed class WorkbenchState
     /// <summary>Restore path: replaces a slot's variants and active index.</summary>
     public void SetVariants(string slotId, IReadOnlyList<SlotCriteria> variants, int activeIndex)
     {
-        if (GearSlot.ById(slotId) is null || variants.Count == 0) return;
+        if (GearSlot.ById(slotId) is null) return;
+        if (variants.Count == 0)
+        {
+            ClearSlotVariants(slotId);
+            return;
+        }
         SlotVariants[slotId] = variants.ToList();
         _activeVariant[slotId] = Math.Clamp(activeIndex, 0, variants.Count - 1);
         Slots[slotId] = SlotVariants[slotId][_activeVariant[slotId]];
@@ -428,13 +452,8 @@ public sealed class WorkbenchState
             throw new ArgumentOutOfRangeException(nameof(slotId), slotId, "unknown gear slot");
         if (CanHoldVariants(slotId))
         {
-            var variants = SlotVariants[slotId];
-            var existing = variants.FindIndex(c => string.Equals(c.ClassId, classId, StringComparison.Ordinal));
-            if (existing >= 0)
-            {
-                SetActiveVariant(slotId, existing);
-                return;
-            }
+            AddSlotVariant(slotId, classId);
+            return;
         }
         CriteriaFor(slotId).ClassId = classId;
         Notify();
@@ -456,7 +475,7 @@ public sealed class WorkbenchState
     }
 
     public string SlotClassOrDefault(string slotId) =>
-        Slots.TryGetValue(slotId, out var c) && c.ClassId.Length > 0 ? c.ClassId : "Ring";
+        Slots.TryGetValue(slotId, out var c) && c.ClassId.Length > 0 ? c.ClassId : "";
 
     public void AddInclude(string? slot, string modId, int? variant = null) =>
         AddInclude(slot, new WantedMod(modId), variant);
@@ -711,7 +730,10 @@ public sealed class WorkbenchState
         SlotVariants.Clear();
         _activeVariant.Clear();
         foreach (var (slot, cls) in defaults)
-            SetDefaultVariant(slot, cls);
+        {
+            if (CanHoldVariants(slot)) ClearSlotVariants(slot);
+            else SetDefaultVariant(slot, cls);
+        }
         Global.ClassId = "";
         Global.Included.Clear();
         Global.Excluded.Clear();

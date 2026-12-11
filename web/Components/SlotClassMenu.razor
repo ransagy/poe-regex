@@ -21,6 +21,10 @@
                     <button type="button" class="link" id="slot-class-menu-done" @onclick="Close">Done</button>
                 </span>
             </div>
+            @if (Variants.Count == 0)
+            {
+                <p class="class-menu-lead">No class selected. Choose one below.</p>
+            }
             <div class="class-menu-list">
                 @for (var i = 0; i < Variants.Count; i++)
                 {
@@ -34,13 +38,10 @@
                             <span class="class-menu-name">@ClassName(variant.ClassId)</span>
                             <span class="class-menu-count">@PickCount(variant)</span>
                         </button>
-                        @if (Variants.Count > 1)
-                        {
-                            <button type="button" class="class-menu-remove" id="slot-class-remove-@index"
-                                    title="Remove @ClassName(variant.ClassId)"
-                                    aria-label="Remove @ClassName(variant.ClassId)"
-                                    @onclick="() => Remove(index)">×</button>
-                        }
+                        <button type="button" class="class-menu-remove" id="slot-class-remove-@index"
+                                title="Remove @ClassName(variant.ClassId)"
+                                aria-label="Remove @ClassName(variant.ClassId)"
+                                @onclick="() => Remove(index)">×</button>
                     </div>
                 }
             </div>
@@ -82,6 +83,14 @@
     public required IReadOnlyList<ItemClassEntry> Options { get; set; }
 
     private bool _open;
+    private string? _openFor;
+
+    protected override void OnParametersSet()
+    {
+        if (string.Equals(_openFor, SlotId, StringComparison.Ordinal)) return;
+        _openFor = SlotId;
+        _open = false;
+    }
 
     private string SlotLabel => GearSlot.ById(SlotId)?.Label ?? SlotId;
     private IReadOnlyList<SlotCriteria> Variants => State.VariantsFor(SlotId);
@@ -91,7 +100,7 @@
     {
         get
         {
-            if (ActiveIndex < 0 || ActiveIndex >= Variants.Count) return "+ Add class";
+            if (ActiveIndex < 0 || ActiveIndex >= Variants.Count) return "Select class";
             var active = Variants[ActiveIndex];
             var count = active.Included.Count + active.Excluded.Count;
             var classes = Variants.Count > 1
@@ -130,11 +139,7 @@
         Close();
     }
 
-    private void Add(string classId)
-    {
-        State.AddSlotVariant(SlotId, classId);
-        Close();
-    }
+    private void Add(string classId) => State.AddSlotVariant(SlotId, classId);
 
     private void Remove(int index) => State.RemoveSlotVariant(SlotId, index);
 }

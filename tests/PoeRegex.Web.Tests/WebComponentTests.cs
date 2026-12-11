@@ -144,22 +144,37 @@ public class WebComponentTests
         cut.WaitForElement("#slot-weapon");
         cut.Find("#slot-weapon").Click();
         cut.WaitForElement("#slot-class-menu-toggle");
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Select class");
+        cut.Find(".col-empty").TextContent.Should().Contain("Choose a class");
+        cut.FindAll("#mod-search").Should().BeEmpty();
 
         cut.Find("#slot-class-menu-toggle").Click();
         cut.Find("#slot-class-add-Bow").Click();
 
-        state.VariantsFor("weapon").Should().HaveCount(2);
+        state.VariantsFor("weapon").Should().HaveCount(1);
         cut.FindAll(".slot-variant").Should().BeEmpty();
         cut.FindAll("select.add-variant").Should().BeEmpty();
         cut.Find(".class-menu-btn").TextContent.Should().Contain("Bows (0)");
 
-        cut.Find("#slot-class-menu-toggle").Click();
+        cut.Find("#slot-class-add-Crossbow").Click();
+        state.VariantsFor("weapon").Should().HaveCount(2);
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Crossbows (0)");
+
         cut.Find("#slot-class-pick-0").Click();
         state.ActiveVariantIndex("weapon").Should().Be(0);
+        cut.FindAll(".class-menu-pop").Should().BeEmpty("selecting a class closes the menu");
 
         cut.Find("#slot-class-menu-toggle").Click();
         cut.Find("#slot-class-remove-1").Click();
         state.VariantsFor("weapon").Should().HaveCount(1);
+        cut.FindAll(".class-menu-pop").Should().NotBeEmpty("removing a class keeps the menu open");
+
+        cut.Find("#slot-class-remove-0").Click();
+        state.VariantsFor("weapon").Should().BeEmpty();
+        cut.Find(".class-menu-btn").TextContent.Should().Contain("Select class");
+        cut.Find(".class-menu-lead").TextContent.Should().Contain("No class selected");
+        cut.FindAll(".class-menu-pop").Should().NotBeEmpty("removing the last class keeps the menu open");
+        cut.FindAll("#mod-search").Should().BeEmpty();
     }
 
     [Fact]
@@ -481,6 +496,7 @@ public class WebComponentTests
         using var ctx = Context();
         var state = new WorkbenchState();
         state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", new WantedMod("IncreasedLife6"));
         state.AddSlotVariant("weapon", "Bow");
         state.AddInclude("weapon", new WantedMod("Strength1"));
@@ -501,6 +517,7 @@ public class WebComponentTests
         var engine = ctx.Services.GetRequiredService<EngineService>();
         var state = new WorkbenchState();
         state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", new WantedMod("LocalIncreasedPhysicalDamagePercent1"));
         state.AddSlotVariant("weapon", "Bow");
         state.AddInclude("weapon", new WantedMod("LocalIncreasedAttackSpeed1"));

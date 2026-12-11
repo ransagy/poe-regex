@@ -302,27 +302,34 @@ rerun it on a quiet host before treating it as a regression signal.
   from the per-slot anchor optimizer.
 - The class scope survives localStorage, saved picks, share links, and the
   snapshot validator. Old snapshots load with an empty scope.
-- **Per slot** weapon/offhand can hold several class variants. Each variant
-  has its own wanted/unwanted mods, match mode, and query group. The paper
-  doll shows total picks and `N classes` text when more than one class is
-  selected; it does not show the active class or an amber class badge.
+- **Per slot** weapon/offhand start with no class on a fresh workbench and
+  after Reset. The header button reads `Select class`; adding the first class
+  makes it active immediately. Armour/accessory slots keep their fixed
+  default class. A slot can hold several class variants, each with its own
+  wanted/unwanted mods, match mode, and query group. The paper doll shows
+  total picks and `N classes` text when more than one class is selected; it
+  does not show the active class or an amber class badge.
 - **Your picks** renders one section per selected class variant, labelled
   `Weapon · Crossbows`, `Weapon · Bows`, etc. Header click makes that variant
   the active picker scope; remove/min/clear actions edit that variant only.
 - A single **Classes** menu button in the picker header shows the active class
   and the total class count. Its popover lists the chosen classes with pick
-  counts and remove actions, plus the available classes to add. There is no
-  chip strip, separate add select, or copy-picks action.
+  counts and remove actions, plus the available classes to add. Selecting a
+  chosen class switches to it and closes the popover; adding or removing a
+  class keeps it open, and only `Done`, the backdrop, or selecting closes it.
+  Removing the last class returns the slot to the empty `Select class` state.
+  There is no chip strip, separate add select, or copy-picks action.
 - The combined paste groups by class, so two weapon classes with different
   mod lists compile to one string with the appropriate class groups. The
   per-slot query cards and the “what it matches” drawer remain available.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 543 web + 56 data-build. New coverage includes the
-  class-scope compiler block, tri-state UI, inline placement, snapshot and
-  validator round-trip, variant add/copy/remove, per-variant Your-picks
-  editing, multi-class paste reconstruction, and the Home variant selector.
+- Tests: 156 core + 545 web + 56 data-build. New coverage includes the
+  class-scope compiler block, tri-state UI, inline placement, empty
+  weapon/offhand start and round-trip, snapshot and validator round-trip,
+  variant add/remove, per-variant Your-picks editing, multi-class paste
+  reconstruction, and the Home class menu.
 
 ## PWA
 

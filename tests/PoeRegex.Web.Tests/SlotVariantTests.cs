@@ -9,6 +9,7 @@ public class SlotVariantTests
     {
         var state = new WorkbenchState();
         state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", "IncreasedLife6");
         state.AddSlotVariant("weapon", "Dagger");
         state.AddInclude("weapon", "Strength1");
@@ -31,6 +32,7 @@ public class SlotVariantTests
     public void AddVariant_ExistingClassJustSwitches()
     {
         var state = new WorkbenchState();
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddSlotVariant("weapon", "Dagger");
         state.AddSlotVariant("weapon", "Dagger");
         state.VariantsFor("weapon").Should().HaveCount(2);
@@ -41,6 +43,7 @@ public class SlotVariantTests
     public void VariantScopedMutations_OnlyTouchTheRequestedClass()
     {
         var state = new WorkbenchState();
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddSlotVariant("weapon", "Bow");
         state.AddInclude("weapon", "IncreasedLife6", 0);
         state.AddInclude("weapon", "Strength1", 1);
@@ -55,10 +58,31 @@ public class SlotVariantTests
     }
 
     [Fact]
+    public void EmptyWeaponAndOffhand_RoundTripEmpty()
+    {
+        var state = new WorkbenchState();
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            WorkbenchSnapshot.Capture(state), WebJsonContext.Default.WorkbenchSnapshot);
+        var back = System.Text.Json.JsonSerializer.Deserialize(
+            json, WebJsonContext.Default.WorkbenchSnapshot)!;
+        SnapshotValidator.IsValid(back).Should().BeTrue();
+
+        var restored = new WorkbenchState();
+        WorkbenchSnapshot.Restore(restored, back);
+
+        restored.VariantsFor("weapon").Should().BeEmpty();
+        restored.VariantsFor("offhand").Should().BeEmpty();
+        restored.ActiveVariantIndex("weapon").Should().Be(-1);
+        restored.SlotClassOrDefault("weapon").Should().BeEmpty();
+        restored.SlotClassOrDefault("offhand").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Snapshot_RoundTrips_Variants()
     {
         var state = new WorkbenchState();
         state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", "IncreasedLife6");
         state.AddSlotVariant("weapon", "Dagger");
         state.AddInclude("weapon", "Strength1");
@@ -82,12 +106,12 @@ public class SlotVariantTests
         restored.CriteriaFor("weapon").Included.Should().HaveCount(2);
         restored.CriteriaFor("weapon").Included.Should().Contain(m => m.ModId == "Strength1");
         restored.CriteriaFor("weapon").MatchAll.Should().BeTrue();
-        restored.VariantsFor("offhand").Should().HaveCount(2);
+        restored.VariantsFor("offhand").Should().HaveCount(1);
         restored.SlotClassOrDefault("offhand").Should().Be("Sceptre");
     }
 
     [Fact]
-    public void MultiClassPaste_ReconstructsWeaponVariants()
+    public void MultiClassPaste_ReconstructsBothSlots()
     {
         var engine = new EngineService();
         var paste = engine.Combine(
@@ -103,9 +127,8 @@ public class SlotVariantTests
 
         var state = new WorkbenchState();
         rebuilt.ApplyTo(state);
-        state.VariantsFor("weapon").Should().HaveCount(2);
-        state.VariantsFor("weapon").Select(v => v.ClassId)
-            .Should().BeEquivalentTo(["Bow", "Crossbow"]);
+        state.VariantsFor("weapon").Select(v => v.ClassId).Should().Equal(["Bow"]);
+        state.VariantsFor("offhand").Select(v => v.ClassId).Should().Equal(["Crossbow"]);
     }
 
     [Fact]
@@ -113,6 +136,7 @@ public class SlotVariantTests
     {
         var state = new WorkbenchState();
         state.SetMode("advanced");
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", "IncreasedLife6");
         state.AddSlotVariant("weapon", "Dagger");
         state.AddInclude("weapon", "Strength1");
@@ -150,12 +174,31 @@ public class SlotVariantTests
     }
 
     [Fact]
-    public void RemoveLastVariant_ClearsInsteadOfLeavingEmptySlot()
+    public void RemoveEarlierVariant_KeepsTheSameActiveClass()
     {
         var state = new WorkbenchState();
+        state.SetSlotClass("weapon", "Crossbow");
+        state.AddSlotVariant("weapon", "Bow");
+        state.AddSlotVariant("weapon", "Dagger");
+        state.SetActiveVariant("weapon", 1);
+
+        state.RemoveSlotVariant("weapon", 0);
+
+        state.VariantsFor("weapon").Select(v => v.ClassId).Should().Equal(["Bow", "Dagger"]);
+        state.ActiveVariantIndex("weapon").Should().Be(0);
+        state.SlotClassOrDefault("weapon").Should().Be("Bow");
+    }
+
+    [Fact]
+    public void RemoveLastVariant_ReturnsSlotToEmpty()
+    {
+        var state = new WorkbenchState();
+        state.SetSlotClass("weapon", "Crossbow");
         state.AddInclude("weapon", "IncreasedLife6");
         state.RemoveSlotVariant("weapon", 0);
-        state.VariantsFor("weapon").Should().HaveCount(1);
-        state.CriteriaFor("weapon").Included.Should().BeEmpty();
+        state.VariantsFor("weapon").Should().BeEmpty();
+        state.ActiveVariantIndex("weapon").Should().Be(-1);
+        state.SlotClassOrDefault("weapon").Should().BeEmpty();
+        Assert.Throws<InvalidOperationException>(() => state.CriteriaFor("weapon"));
     }
 }
