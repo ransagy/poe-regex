@@ -2,26 +2,33 @@
 
 _Last checked: 2026-12-11._
 
-ExileData now publishes the full `1.0.0.1` PoE2 export; RePoE is still on
-`0.5.5.10`. The catalog is built from ExileData 1.0.0.1 and can move back to
+ExileData now publishes the full `1.0.0.2` PoE2 export; RePoE is still on
+`0.5.5.10`. The catalog is built from ExileData 1.0.0.2 and can move back to
 RePoE when that export catches up.
 
 ## Current build
 
-The 1.0.0.1 catalog has 27 playable classes and 2,391 mods. The exact table
-has 823 global patterns, 27 classes, 3,377 class fragments, and 0 unresolved
-scopes; the matrix proof covers 4,770 scopes. The four graduated classes have
+The 1.0.0.2 catalog has 27 playable classes and 2,393 mods. The exact table
+has 823 global patterns, 27 classes, 3,315 class fragments, and 0 unresolved
+scopes; the matrix proof covers 4,708 scopes. The four graduated classes have
 the expected mod coverage; Claw, Flail, One Hand Axe, and Two Hand Axe have
-zero in-game mods. The vendor corpus has 34 classes and 143,257 lines. The
+zero in-game mods. The vendor corpus has 34 classes and 139,207 lines. The
 four shield classes and Buckler share the shield augment family as described
 below.
+
+1.0.0.2 is a corrective export. Freeze Buildup, Flammability Magnitude, and
+chance to Shock no longer carry the bogus `default` spawn tag: those nine
+normal mods now apply only to Wands and Staves. The Talisman Flammability
+implicit and the Soul Core of Tzamoto Freeze augment become visible on the
+classes that previously relied on the over-broad normal families, adding two
+catalog mods.
 
 ## Sources
 
 - Patch notes: <https://pathofexile2.com/community/post/683>
 - Full Release Item Filter Information:
   <https://pathofexile2.com/news/1420>
-- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.1/>
+- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.2/>
 - Passive tree export 1.0.0:
   <https://github.com/grindinggear/poe2-skilltree-export/releases/tag/1.0.0>
 - RePoE PoE2 export: <https://repoe-fork.github.io/poe2/>
@@ -105,7 +112,7 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 
    ```sh
    dotnet run --project tools/PoeRegex.Data.Build -- fetch \
-     --source exiledata --version 1.0.0.1 --refresh
+     --source exiledata --version 1.0.0.2 --refresh
    dotnet run --project tools/PoeRegex.Data.Build -- data-audit \
      --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```

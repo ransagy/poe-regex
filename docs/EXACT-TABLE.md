@@ -55,24 +55,24 @@ safe for both.
 ## Artifact coverage
 
 ```text
-880 families · 1161 patterns · 3223 expanded scopes · 0 unresolved
+882 families · 1163 patterns · 2979 scope groups · 4708 expanded proof scopes · 0 unresolved
 bound-limited: 0
 ```
 
 | Scope | Rows |
 |---|---:|
-| Global | 1161 |
-| Class | 2062 |
-| Per-class | 742 |
+| Global | 1163 |
+| Class | 2278 |
+| Per-class | 1267 |
 
 Each expanded scope is independently checked for a shorter candidate.
 
 ## Applied table
 
 ```text
-823 global patterns · 27 classes · 3377 class fragments · 0 unresolved
-6,362 precomputed exact tier ranges (`RangeFragments`)
-923 composable tier value/template plans (`TierRangePlans`)
+823 global patterns · 27 classes · 3315 class fragments · 0 unresolved
+6,139 precomputed exact tier ranges (`RangeFragments`)
+848 composable tier value/template plans (`TierRangePlans`)
 ```
 
 Examples:
@@ -110,7 +110,7 @@ released classes only.
 ## Proof status
 
 ```text
-4770 / 4770 expanded scopes checked
+4708 / 4708 expanded scopes checked
 0 shorter candidates
 shortestProven: true
 ```
@@ -128,9 +128,9 @@ dotnet ... matrix-solve --prefer <previous-fragments> --jobs 2 --timeout 60
 
 ```text
 runtime: local stability pass
-matrix:  880 families · 1161 patterns · 3223 expanded scopes
-table:   823 global · 27 classes · 3377 class fragments
-proof:   4770 / 4770 · 0 failures
+matrix:  882 families · 1163 patterns · 2979 scope groups
+table:   823 global · 27 classes · 3315 class fragments
+proof:   4708 / 4708 · 0 failures
 ```
 
 The pass keeps every current fragment that still passes the exact oracle and
@@ -140,9 +140,9 @@ when the solver, grammar, or corpus changes, and is not used for an ordinary
 catalog refresh: multi-line patterns can otherwise produce a line-crossing
 fragment that the query shape validator rejects.
 
-- Expanded scopes: 4770 / 4770, all proven.
+- Expanded scopes: 4708 / 4708, all proven.
 - Chosen length: proven on every scope.
-- Table: 823 global patterns, 27 classes, 3377 class fragments, 0 unresolved.
+- Table: 823 global patterns, 27 classes, 3315 class fragments, 0 unresolved.
 - Equal-length ties are resolved deterministically by the current run.
 
 The exact string is not canonical across equal-length solutions by design;

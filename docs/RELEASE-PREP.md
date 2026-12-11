@@ -100,6 +100,18 @@ Run only when the catalog, vendor/safety corpus, or solver changed.
   for an ordinary catalog refresh; multi-line patterns can otherwise produce
   a line-crossing fragment that the query shape validator rejects.
 
+- [ ] Re-embed the regenerated table and prove it from a fresh build:
+
+  ```sh
+  dotnet build tools/PoeRegex.Data.Build --configuration Release
+  dotnet run --project tools/PoeRegex.Data.Build -- matrix-proof \
+    --jobs 2 --check --out docs/CANDIDATE-PROOF-poe2.json
+  ```
+
+  The proof oracle reads the table embedded in the build, so a proof run
+  before this rebuild can miss shorter candidates. CI rebuilds
+  automatically; the local check must do the same.
+
 - [ ] Verify the PoE2 proof/status:
 
   ```sh
