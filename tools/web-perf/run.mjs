@@ -173,6 +173,35 @@ async function metrics() {
 
 function makeActions(sampleText) {
   const sampleJson = JSON.stringify(sampleText);
+  // Weapon/offhand start classless; add classes before measuring their pickers.
+  const weaponSetup = `(async () => {
+    const wait=async(fn,ms=5000)=>{const t=Date.now();while(Date.now()-t<ms){if(fn())return true;await new Promise(r=>setTimeout(r,20));}return false;};
+    document.querySelector('#slot-weapon')?.click();
+    await wait(()=>!!document.querySelector('#slot-class-menu-toggle'));
+    if (!document.querySelector('#modpicker-weapon')) {
+      document.querySelector('#slot-class-menu-toggle')?.click();
+      await wait(()=>!!document.querySelector('#slot-class-add-Crossbow'));
+      document.querySelector('#slot-class-add-Crossbow')?.click();
+      await wait(()=>!!document.querySelector('#slot-class-add-Bow'));
+      document.querySelector('#slot-class-add-Bow')?.click();
+      document.querySelector('#slot-class-menu-done')?.click();
+    }
+    await wait(()=>!!document.querySelector('#modpicker-weapon'));
+    return true;
+  })()`;
+  const offhandSetup = `(async () => {
+    const wait=async(fn,ms=5000)=>{const t=Date.now();while(Date.now()-t<ms){if(fn())return true;await new Promise(r=>setTimeout(r,20));}return false;};
+    document.querySelector('#slot-offhand')?.click();
+    await wait(()=>!!document.querySelector('#slot-class-menu-toggle'));
+    if (!document.querySelector('#modpicker-offhand')) {
+      document.querySelector('#slot-class-menu-toggle')?.click();
+      await wait(()=>!!document.querySelector('#slot-class-add-Shield'));
+      document.querySelector('#slot-class-add-Shield')?.click();
+      document.querySelector('#slot-class-menu-done')?.click();
+    }
+    await wait(()=>!!document.querySelector('#modpicker-offhand'));
+    return true;
+  })()`;
   return [
     ['mode: advanced', () => `document.querySelector('#mode-advanced').click()`,
       `!!document.querySelector('.doll')`],
@@ -262,11 +291,11 @@ function makeActions(sampleText) {
       `!!document.querySelector('#qcard-helmet-explain-panel')`, 15000],
     ['advanced: details close', () => `document.querySelector('#more-info-toggle').click()`,
       `!document.querySelector('#more-info')`],
-    ['advanced: focus weapon', () => `document.querySelector('#slot-weapon').click()`,
+    ['advanced: focus weapon', () => weaponSetup,
       `!!document.querySelector('#modpicker-weapon')`],
     ['advanced: pick weapon', () => `(async () => { const input=document.querySelector('#mod-search'); input.value=''; input.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,40)); [...document.querySelectorAll('.fam-row button[id^="pick-inc-"]')].find(b=>!b.disabled)?.click(); })()`,
       `!!document.querySelector('[id^="chip-inc-weapon"]')`, 10000],
-    ['advanced: focus offhand', () => `document.querySelector('#slot-offhand').click()`,
+    ['advanced: focus offhand', () => offhandSetup,
       `!!document.querySelector('#modpicker-offhand')`],
     ['advanced: pick offhand', () => `(async () => { const input=document.querySelector('#mod-search'); input.value=''; input.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,40)); [...document.querySelectorAll('.fam-row button[id^="pick-inc-"]')].find(b=>!b.disabled)?.click(); })()`,
       `!!document.querySelector('[id^="chip-inc-offhand"]')`, 10000],
@@ -305,11 +334,12 @@ function makeActions(sampleText) {
         document.querySelector('#slot-weapon')?.click();
         await wait(()=>!!document.querySelector('#modpicker-weapon'));
         window.__pasteBefore=document.querySelector('#slot-query-advanced .qtext')?.textContent||'';
-        const sel=document.querySelector('#slot-class-weapon');
-        if (sel && sel.options.length>1) { sel.selectedIndex=1; sel.dispatchEvent(new Event('change',{bubbles:true})); }
+        document.querySelector('#slot-class-menu-toggle')?.click();
+        await wait(()=>!!document.querySelector('#slot-class-pick-0'));
+        document.querySelector('#slot-class-pick-0')?.click();
         return true;
       })()`,
-      `(document.querySelector('#slot-query-advanced .qtext')?.textContent||'') !== (window.__pasteBefore||'')`, 20000],
+      `document.querySelector('.class-menu-btn')?.textContent.includes('Crossbows')`, 20000],
   ].map(([label, fn, wait, timeout, debug]) => ({ label, fn, wait, timeout, debug }));
 }
 

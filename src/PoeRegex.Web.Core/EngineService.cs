@@ -100,6 +100,8 @@ public sealed class EngineService
 
     public IReadOnlyList<ItemClassEntry> Classes => _corpus.Catalog.ItemClasses;
 
+    public bool HasClass(string? classId) => _corpus.FindItemClass(classId) is not null;
+
     public IReadOnlyList<ModEntry> ModsForPattern(string pattern) =>
         _corpus.ModsWithPattern(pattern);
 

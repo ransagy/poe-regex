@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using PoeRegex.Core.Compilation;
+using PoeRegex.Core.Data;
 using PoeRegex.Web.Core;
 using web.Components;
 using web.Layout;
@@ -82,6 +83,33 @@ public class WebComponentTests
         cut.Find("#class-scope-Bow").Click();
         state.Global.ClassScope.IsEmpty.Should().BeTrue();
         cut.Find(".class-scope-summary").TextContent.Trim().Should().Be("All");
+    }
+
+    [Fact]
+    public void SlotClassMenu_GroupsSplitShieldClassesUnderArmour()
+    {
+        using var ctx = Context();
+        var state = new WorkbenchState();
+        List<ItemClassEntry> options =
+        [
+            new() { Id = "TowerShield", Name = "Tower Shields", BaseFingerprint = "Tower Sh" },
+            new() { Id = "CrestShield", Name = "Crest Shields", BaseFingerprint = "Crest Sh" },
+            new() { Id = "Targe", Name = "Targes", BaseFingerprint = "Targe" },
+            new() { Id = "Traps", Name = "Traps", BaseFingerprint = "Traps" },
+        ];
+
+        var cut = ctx.Render<SlotClassMenu>(p => p
+            .Add(x => x.State, state)
+            .Add(x => x.SlotId, "offhand")
+            .Add(x => x.Options, options));
+        cut.Find("#slot-class-menu-toggle").Click();
+
+        cut.FindAll(".class-scope-group").Select(e => e.TextContent.Trim())
+            .Should().Contain(["Armour", "Weapons"]);
+        cut.FindAll(".class-menu-add").Any(e => e.TextContent.Contains("Tower Shields"))
+            .Should().BeTrue();
+        cut.FindAll(".class-menu-add").Any(e => e.TextContent.Contains("Traps"))
+            .Should().BeTrue();
     }
 
     [Fact]

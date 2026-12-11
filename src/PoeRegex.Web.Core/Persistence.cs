@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using PoeRegex.Core;
+using PoeRegex.Core.Data;
 
 namespace PoeRegex.Web.Core;
 
@@ -64,14 +65,15 @@ public sealed record WorkbenchSnapshot(
         WorkbenchState state,
         WorkbenchSnapshot snap,
         Func<string, bool>? knownMod = null,
-        Func<string, bool>? knownExclusion = null)
+        Func<string, bool>? knownExclusion = null,
+        Func<string, bool>? knownClass = null)
     {
         var removed = new List<string>();
         // One batch: a single Changed fires when the state is whole again, so
         // the persistence listener saves the rebuilt snapshot — never a
         // half-applied one with the backpack still empty.
         state.WithSuppressedNotifications(() =>
-            RestoreCore(state, snap, removed, knownMod, knownExclusion));
+            RestoreCore(state, snap, removed, knownMod, knownExclusion, knownClass));
         return Removed(removed);
     }
 
@@ -80,11 +82,12 @@ public sealed record WorkbenchSnapshot(
         WorkbenchState state,
         WorkbenchSnapshot snap,
         Func<string, bool>? knownMod = null,
-        Func<string, bool>? knownExclusion = null)
+        Func<string, bool>? knownExclusion = null,
+        Func<string, bool>? knownClass = null)
     {
         var removed = new List<string>();
         state.WithSuppressedNotifications(() =>
-            RestoreCore(state, snap, removed, knownMod, knownExclusion, items: false));
+            RestoreCore(state, snap, removed, knownMod, knownExclusion, knownClass, items: false));
         return Removed(removed);
     }
 
@@ -101,14 +104,75 @@ public sealed record WorkbenchSnapshot(
         _ => ("simple", null),
     };
 
+    private static bool IsLegacyShield(string classId) =>
+        string.Equals(classId, "Shield", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Only migrate when the current catalog no longer has the pre-1.0 Shield
+    /// class but carries all three split classes.
+    /// </summary>
+    private static bool CanExpandLegacyShield(Func<string, bool>? knownClass) =>
+        knownClass is not null &&
+        !knownClass("Shield") &&
+        GameItemClasses.SplitShieldIds.All(knownClass);
+
+    private static List<SlotCriteria> ExpandLegacyShieldVariants(
+        IReadOnlyList<SlotCriteria> variants, int active, bool expand, out int expandedActive)
+    {
+        expandedActive = Math.Clamp(active, 0, Math.Max(0, variants.Count - 1));
+        if (!expand) return variants.ToList();
+        var result = new List<SlotCriteria>();
+        for (var i = 0; i < variants.Count; i++)
+        {
+            var crit = variants[i];
+            if (!IsLegacyShield(crit.ClassId))
+            {
+                result.Add(crit);
+                continue;
+            }
+            if (i < expandedActive)
+                expandedActive += GameItemClasses.SplitShieldIds.Count - 1;
+            else if (i == expandedActive)
+                expandedActive = result.Count;
+            foreach (var id in GameItemClasses.SplitShieldIds)
+                result.Add(CloneWithClass(crit, id));
+        }
+        if (result.Count == 0) return result;
+        expandedActive = Math.Clamp(expandedActive, 0, result.Count - 1);
+        return result;
+    }
+
+    private static SlotCriteria CloneWithClass(SlotCriteria source, string classId)
+    {
+        var clone = new SlotCriteria { ClassId = classId };
+        clone.Included.AddRange(source.Included);
+        clone.Excluded.AddRange(source.Excluded);
+        clone.ClassScope.CopyFrom(source.ClassScope);
+        clone.MatchAll = source.MatchAll;
+        clone.NormalizeMatchAll();
+        return clone;
+    }
+
+    private static void ExpandLegacyShieldScope(ClassScope scope, bool expand)
+    {
+        if (!expand) return;
+        if (scope.Included.RemoveAll(IsLegacyShield) > 0)
+            scope.Included.AddRange(GameItemClasses.SplitShieldIds);
+        if (scope.Excluded.RemoveAll(IsLegacyShield) > 0)
+            scope.Excluded.AddRange(GameItemClasses.SplitShieldIds);
+        scope.Normalize();
+    }
+
     private static void RestoreCore(
         WorkbenchState state,
         WorkbenchSnapshot snap,
         List<string>? removed = null,
         Func<string, bool>? knownMod = null,
         Func<string, bool>? knownExclusion = null,
+        Func<string, bool>? knownClass = null,
         bool items = true)
     {
+        var expandShield = CanExpandLegacyShield(knownClass);
         var (mode, focus) = ModeOf(snap);
         try { state.SetMode(mode); } catch (ArgumentOutOfRangeException) { /* keep default */ }
         if (mode == "advanced" && focus is not null && GearSlot.ById(focus) is not null)
@@ -137,6 +201,7 @@ public sealed record WorkbenchSnapshot(
                         mine.Excluded.AddRange(
                             KnownExclusions(v.Excluded, knownExclusion ?? knownMod, removed));
                         mine.ClassScope.CopyFrom(v.ClassScope);
+                        ExpandLegacyShieldScope(mine.ClassScope, expandShield);
                         mine.MatchAll = v.MatchAll;
                         mine.NormalizeMatchAll();
                         return mine;
@@ -148,7 +213,9 @@ public sealed record WorkbenchSnapshot(
                              snap.ActiveVariants.TryGetValue(slot, out var index)
                     ? index
                     : 0;
-                state.SetVariants(slot, restored, active);
+                var expanded = ExpandLegacyShieldVariants(
+                    restored, active, expandShield, out var expandedActive);
+                state.SetVariants(slot, expanded, expandedActive);
             }
         }
         foreach (var (slot, crit) in snap.Slots)
@@ -164,9 +231,12 @@ public sealed record WorkbenchSnapshot(
             mine.Excluded.AddRange(
                 KnownExclusions(crit.Excluded, knownExclusion ?? knownMod, removed));
             mine.ClassScope.CopyFrom(crit.ClassScope);
+            ExpandLegacyShieldScope(mine.ClassScope, expandShield);
             mine.MatchAll = crit.MatchAll;
             mine.NormalizeMatchAll();
-            state.SetVariants(slot, [mine], 0);
+            var expanded = ExpandLegacyShieldVariants(
+                [mine], 0, expandShield, out var expandedActive);
+            state.SetVariants(slot, expanded, expandedActive);
         }
         state.Global.Included.Clear();
         state.Global.Included.AddRange(Picks(snap, snap.Global.Included, knownMod, removed));
@@ -174,6 +244,7 @@ public sealed record WorkbenchSnapshot(
         state.Global.Excluded.AddRange(
             KnownExclusions(snap.Global.Excluded, knownExclusion ?? knownMod, removed));
         state.Global.ClassScope.CopyFrom(snap.Global.ClassScope);
+        ExpandLegacyShieldScope(state.Global.ClassScope, expandShield);
         state.Global.MatchAll = snap.Global.MatchAll;
         state.Global.NormalizeMatchAll();
         state.ExternalIncludes.Clear();
