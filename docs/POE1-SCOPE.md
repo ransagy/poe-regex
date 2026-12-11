@@ -1,8 +1,8 @@
 # PoE1 introduction — scope and sizing
 
 _Status: normal-equipment MVP shipping with the current release. Current data
-is RePoE PoE1 3.30.0.4 (2026-11-25). See
-[`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). Last updated 2026-11-25._
+is RePoE PoE1 3.30.0.6 (2026-12-11). See
+[`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). Last updated 2026-12-11._
 
 This document sizes the introduction of Path of Exile 1 as a second game
 profile. It is an engineering scope, not a delivery promise; the estimates
@@ -104,7 +104,7 @@ What is currently PoE2-hardcoded and must become profile data:
 
 The PoE1 export is the **root** RePoE export
 (`https://repoe-fork.github.io/`, linked from `poe1.html`), not
-`/poe1`. The current catalog uses RePoE 3.30.0.4 (2026-11-25); ExileData
+`/poe1`. The current catalog uses RePoE 3.30.0.6 (2026-12-11); ExileData
 remains a documented fallback for the next patch window when RePoE lags.
 The raw files are pinned by size and SHA-256 in `data/poe1.snapshot.json`;
 see [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md) for the source-switch
@@ -112,7 +112,7 @@ procedure. `data/repoe.manifest.json` classifies the root RePoE export's 90
 entries; `data-audit --check` passes.
 
 Live export survey (2026-11-12; raw surface counts are RePoE 3.29, mapped and
-shipped counts reflect the current RePoE 3.30.0.4 catalog):
+shipped counts reflect the current RePoE 3.30.0.6 catalog):
 
 | Surface | Count |
 |---|---:|
@@ -142,7 +142,7 @@ shipped counts reflect the current RePoE 3.30.0.4 catalog):
 
 In the 3.29 survey, relevant equipment/flask/jewel bases totaled **1,086**
 across 29 classes, including 124 Body Armour, 99 Amulet, 98 Shield, 96 Helmet,
-83 Boots, 80 Gloves, 49 Ring, 18 Utility Flask, and 8 Jewel bases. The 3.30.0.4
+83 Boots, 80 Gloves, 49 Ring, 18 Utility Flask, and 8 Jewel bases. The 3.30.0.6
 export has 5,670 base items, with release-state filtering applied by the
 builder. Cluster jewels use a separate `cluster_jewels.json` export rather
 than base items.
@@ -202,8 +202,8 @@ work starts until these are signed off. The results above are now encoded in
   classified; seven RePoE inputs are `used`, of which the PoE1 builder reads
   four. The snapshot pins all seven used inputs.
 - Snapshot: `data/poe1.snapshot.json` pins the seven used raw files by size
-  and SHA-256, with `sourceKind` `repoe`, `sourceVersion` `3.30.0.4`, and
-  `dataVersion` `3.30.0.4` (generated 2026-11-25).
+  and SHA-256, with `sourceKind` `repoe`, `sourceVersion` `3.30.0.6`, and
+  `dataVersion` `3.30.0.6` (generated 2026-12-11).
 - Catalog: `data/catalogs/poe1.catalog.json` — 23 item classes, 1,611 mods,
   with source, family, tier order, classes, groups, and stat lines.
 - Foreign corpus: `data/catalogs/poe1.vendor-corpus.json` — deduplicated base
@@ -211,7 +211,7 @@ work starts until these are signed off. The results above are now encoded in
   advanced-description captions, class lines, and every plain/advanced mod
   form (85,668 lines).
 - Exact data: `data/catalogs/poe1.fragments.json` — 1,584 scopes, 0
-  unresolved, plus 5,330 precomputed range fragments and 503 tier plans. The
+  unresolved, plus 5,340 precomputed range fragments and 639 tier plans. The
   web copies live under `web/wwwroot/data/poe1/` and load lazily.
 - Safety fixtures: `data/catalogs/poe1.safety-items.txt` — captured item text
   used as foreign lines by the proof, including the reported `Sockets: G`

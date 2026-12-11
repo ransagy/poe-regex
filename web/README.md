@@ -38,7 +38,7 @@ dotnet run --project web/web.csproj
 The app loads the embedded PoE2 catalog and exact fragment table on boot. The
 PoE1 catalog, table, and foreign corpus live under `wwwroot/data/poe1/` and
 are fetched only when PoE1 is first opened (or when it was the last game).
-The current PoE1 snapshot is RePoE 3.30.0.4; ExileData remains the compatible
+The current PoE1 snapshot is RePoE 3.30.0.6; ExileData remains the compatible
 fallback when RePoE lags a patch. See
 [`POE1-DATA-SOURCES.md`](../docs/POE1-DATA-SOURCES.md).
 Compilation is local table lookup; suffix indexes for explain are built lazily

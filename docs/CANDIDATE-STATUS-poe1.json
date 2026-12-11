@@ -1,26 +1,26 @@
 {
   "game": "poe1",
-  "dataVersion": "3.30.0.4",
+  "dataVersion": "3.30.0.6",
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-11-28 20:16:24Z",
-  "matrixGenerated": "2026-11-25 13:18:26Z",
+  "generatedAt": "2026-12-11 16:56:56Z",
+  "matrixGenerated": "2026-12-11 16:49:31Z",
   "files": {
     "catalog": {
       "path": "data/catalogs/poe1.catalog.json",
       "bytes": 767611,
-      "sha256": "d474aa3b17a33b3b12589e0e101acec752c5e27ac2bfffb52a4d07249252707f"
+      "sha256": "7ec74af134c8efc22f89462d9feea522232721e3dcfa0e78e1ea8cb428381539"
     },
     "matrix": {
       "path": "docs/CANDIDATE-MATRIX-poe1.html",
       "bytes": 576610,
-      "sha256": "2d1ed026d49d908d7f1c7bf6e187d07324dba20daf1f13c10ac3143c3b7c2da0"
+      "sha256": "dc60acf35ab2bedbca11b3e8637dce16de6028e5dc8285d01a281cf2152a55af"
     },
     "table": {
       "path": "data/catalogs/poe1.fragments.json",
       "bytes": 2181031,
-      "sha256": "d30b2ed7aed1dd89fc5b54c6fe2ba4a9e9cad3be90ab3f525442aff5d4dad38b"
+      "sha256": "b6c2a62e0d9945fddbeb2bee5abe7acd5074b346e9cdadc9e15ab670891c7a38"
     }
   },
   "matrix": {
@@ -83,7 +83,7 @@
       "path": "docs/CANDIDATE-PROOF-poe1.json",
       "grammarVersion": "quoted-shortest-v1",
       "targetModel": "advanced-ranges-v1",
-      "matrixSha256": "2d1ed026d49d908d7f1c7bf6e187d07324dba20daf1f13c10ac3143c3b7c2da0",
+      "matrixSha256": "dc60acf35ab2bedbca11b3e8637dce16de6028e5dc8285d01a281cf2152a55af",
       "checkedScopes": 1917,
       "workScopes": 1917,
       "failed": 0,

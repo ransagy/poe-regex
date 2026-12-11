@@ -44,7 +44,7 @@ exports, wiki/forum/guide text, or any content under a non-permissive license.
    `data/catalogs/poe1.catalog.json`, served lazily by the web app from
    `web/wwwroot/data/poe1/`. The PoE1 catalog covers normal equipment:
    1,200 normal affixes, 178 base implicits, and 233 corrupted mods. The
-   current PoE1 3.30.0.4 catalog uses the root RePoE export; the source-switch
+   current PoE1 3.30.0.6 catalog uses the root RePoE export; the source-switch
    procedure is in [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). The current
    PoE2 1.0 catalog uses ExileData `1.0.0.2`; the class changes and refresh
    checklist are in [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md). The small
@@ -105,7 +105,7 @@ PoE2 snapshot records the selected source (`repoe` or `exiledata`), version,
 generation time, and every used file's size and SHA-256. The PoE1 snapshot
 (`data/poe1.snapshot.json`) records the same source metadata. `build` records
 the snapshot's `dataVersion` as the catalog version (PoE2 now `1.0.0.2`;
-PoE1 `3.30.0.4`). The RePoE audit checks the published RePoE file list, and
+PoE1 `3.30.0.6`). The RePoE audit checks the published RePoE file list, and
 `data-audit --source exiledata` checks the ExileData manifest and snapshot
 before a refresh.
 This identifies the raw export, not the derived fragment table or solver
