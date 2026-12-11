@@ -4,7 +4,7 @@
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-12-11 15:08:09Z",
+  "generatedAt": "2026-12-11 15:45:26Z",
   "matrixGenerated": "2026-12-11 14:58:21Z",
   "files": {
     "catalog": {
@@ -14,28 +14,31 @@
     },
     "matrix": {
       "path": "docs/CANDIDATE-MATRIX-poe2.html",
-      "bytes": 1997118,
-      "sha256": "cfbba18587dfa207ea87ea93da9d2443087bb1bfdf46ee076c1b3a3b38fd88c9"
+      "bytes": 1915179,
+      "sha256": "ee7a9794c523eab233a952555664dc3201cb4eea9c060b1879b3a224815ef6c3"
     },
     "table": {
       "path": "data/catalogs/poe2.fragments.json",
-      "bytes": 2780622,
-      "sha256": "846c710b3e434ead4a6289ceda6f2128dffad978ad57837d7136b65006c125ad"
+      "bytes": 2451710,
+      "sha256": "abd270dcb8dbb5151f28ebcdade8be38db569c31a6759a0f7deb965a33038871"
     }
   },
   "matrix": {
     "families": 882,
     "patterns": 1163,
-    "scopes": 2972,
+    "scopes": 2979,
     "coverage": {
-      "class/current-only": 971,
-      "global/current-only": 1163,
-      "per-class/current-only": 838
+      "class/current-only": 944,
+      "class/strict": 36,
+      "global/current-only": 1136,
+      "global/strict": 27,
+      "per-class/current-only": 822,
+      "per-class/strict": 14
     },
     "bounds": {
-      "250": 2972
+      "250": 2979
     },
-    "boundCompleteCurrentOnly": 2972,
+    "boundCompleteCurrentOnly": 2902,
     "longCurrentOnlyCount": 0,
     "longCurrentOnly": []
   },
@@ -87,7 +90,7 @@
       "path": "docs/CANDIDATE-PROOF-poe2.json",
       "grammarVersion": "quoted-shortest-v1",
       "targetModel": "advanced-ranges-v1",
-      "matrixSha256": "cfbba18587dfa207ea87ea93da9d2443087bb1bfdf46ee076c1b3a3b38fd88c9",
+      "matrixSha256": "ee7a9794c523eab233a952555664dc3201cb4eea9c060b1879b3a224815ef6c3",
       "checkedScopes": 4708,
       "workScopes": 4708,
       "failed": 0,

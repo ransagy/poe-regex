@@ -55,15 +55,15 @@ safe for both.
 ## Artifact coverage
 
 ```text
-882 families · 1163 patterns · 2972 scope groups · 4708 expanded proof scopes · 0 unresolved
+882 families · 1163 patterns · 2979 scope groups · 4708 expanded proof scopes · 0 unresolved
 bound-limited: 0
 ```
 
 | Scope | Rows |
 |---|---:|
 | Global | 1163 |
-| Class | 2272 |
-| Per-class | 1273 |
+| Class | 2278 |
+| Per-class | 1267 |
 
 Each expanded scope is independently checked for a shorter candidate.
 
@@ -128,7 +128,7 @@ dotnet ... matrix-solve --prefer <previous-fragments> --jobs 2 --timeout 60
 
 ```text
 runtime: local stability pass
-matrix:  882 families · 1163 patterns · 2972 scope groups
+matrix:  882 families · 1163 patterns · 2979 scope groups
 table:   823 global · 27 classes · 3315 class fragments
 proof:   4708 / 4708 · 0 failures
 ```

@@ -201,19 +201,19 @@ Release wwwroot, headless Chromium, cache disabled.
 
 | Action | p50 | p95 | Budget |
 |---|---:|---:|---:|
-| boot to interactive | 1828 ms | 1946 ms | < 2500 ms |
-| bulk add `++` | 48 ms | 52 ms | < 50 ms |
-| mode: advanced | 60 ms | 67 ms | < 50 ms |
-| builder open | 56 ms | 59 ms | < 50 ms |
-| 10-slot paste update | 92 ms | 96 ms | < 50 ms |
-| explain cold | 89 ms | 114 ms | < 500 ms |
-| import parse 5 items | 46 ms | 51 ms | < 100 ms |
+| boot to interactive | 1680 ms | 1741 ms | < 2500 ms |
+| bulk add `++` | 49 ms | 54 ms | < 50 ms |
+| mode: advanced | 56 ms | 89 ms | < 50 ms |
+| builder open | 50 ms | 59 ms | < 50 ms |
+| 10-slot paste update | 81 ms | 84 ms | < 50 ms |
+| explain cold | 86 ms | 91 ms | < 500 ms |
+| import parse 5 items | 44 ms | 46 ms | < 100 ms |
 
-Advanced per-slot picks measured **37–97 ms** p50; slot focus measured
-**9–97 ms**. The first ring pick is **~84 ms** after a full-family union
+Advanced per-slot picks measured **34–92 ms** p50; slot focus measured
+**10–90 ms**. The first ring pick is **~77 ms** after a full-family union
 uses the table fragment instead of rebuilding the range proof; the 8-slot
 advanced query also shortened from 344 to 296 characters. Long tasks across
-the latest run: **0 over 200 ms, max 98 ms**.
+the latest run: **0 over 200 ms, max 91 ms**.
 
 Fresh-bench first pick (both `Runner's or better` and the exact `+` on
 Sprinter's) measures **~65–68 ms p50** at 1× CPU with a **~55 ms** max long
@@ -231,15 +231,15 @@ adds ~10–35 µs and 6–25 KB; browser first/exact/up/post-first/disjoint acti
 stay within ±2.5 ms at 1× CPU and within run variance at 4×. First importing
 the resistance and added-damage forms parsed in 345–437 ms and applied in
 68–99 ms; import parse 5 items stayed at ~45 ms. The first cold advanced
-class-scoped resistance `≥` pick measured **64.7 ms p50 / 72.6 ms p95** in the
+class-scoped resistance `≥` pick measured **59.6 ms p50 / 65.1 ms p95** in the
 new web-perf action (was ~1.5 s before the plan/display fix). The tier matrix
 ran **1,649** first/middle/last tier actions with **0 errors**: exact p50
-18.5 / p95 26.3 / max 186.8 ms; `≥` p50 21.5 / p95 42.1 / max 94.0 ms. The
+17.8 / p95 25.0 / max 173.8 ms; `≥` p50 20.9 / p95 39.5 / max 85.7 ms. The
 matrix gate is 500 ms.
 No action added a >200 ms long task.
 
 The PoE1 profile, lazy data loader, and game rail raised boot to about
-1.8 s, still under the 2.5 s budget. Explain, import, and boot are within
+1.7 s, still under the 2.5 s budget. Explain, import, and boot are within
 their targets; bulk add is at the 50 ms target, while mode advanced, builder
 open, the 10-slot paste, and some per-slot picks remain slightly over it,
 consistent with the existing per-slot variance. The budget is a target, not
@@ -253,13 +253,13 @@ those changes removed the 1.9 s first-pick and 0.7 s class-change long tasks.
 ### Narrow and low-end
 
 ```text
-900×1200: boot 1635 ms · bulk add 45 ms · advanced picks 39–100 ms
-          first ring pick 78 ms · explain 96 ms · import 43 ms
-          max long task 88 ms
+900×1200: boot 1625 ms · bulk add 41 ms · advanced picks 41–99 ms
+          first ring pick 77 ms · explain 88 ms · import 41 ms
+          max long task 92 ms
 
-4× CPU:   boot 7.6 s · bulk add 224 ms · advanced picks 160–347 ms
-          first ring pick 195 ms · explain 747 ms · import 176 ms
-          max long task 722 ms
+4× CPU:   boot 7.6 s · bulk add 222 ms · advanced picks 147–353 ms
+          first ring pick 195 ms · explain 770 ms · import 177 ms
+          max long task 782 ms
 ```
 
 The 4× CPU sample is three runs on the current host and is informational;
