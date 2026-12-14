@@ -24,6 +24,7 @@ public sealed class EngineService
     private readonly ConcurrentDictionary<(string Query, string? ItemClass), ExplainResult> _explainCache = new();
     private readonly ConcurrentDictionary<(string PickKey, string? ItemClass), bool> _minCapable = new();
     private readonly ConcurrentDictionary<(WantedMod Pick, string? Class), Lazy<IReadOnlyList<string>>> _pickTerms = new();
+    private readonly ConcurrentDictionary<string, Lazy<OptimizedCompileResult>> _optimizedPicks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<string?>> _excludeFragments = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Exclusion, string? Class), Lazy<string?>> _excludeClaims = new();
     private readonly ConcurrentDictionary<string, IReadOnlyList<ModEntry>> _modsByClass = new(StringComparer.Ordinal);
@@ -37,6 +38,8 @@ public sealed class EngineService
     private volatile IReadOnlyList<ItemClassEntry>? _playableClasses;
     private volatile IReadOnlyList<ItemClassEntry>? _inGameClasses;
     private volatile IReadOnlyList<ModEntry>? _playableMods;
+    private volatile IReadOnlyList<ModFamily>? _allGearFamilies;
+    private volatile IReadOnlyDictionary<string, ModFamily>? _allGearFamilyIndex;
 
     public EngineService() : this(new GameData(new EmbeddedCatalogSource().Load()))
     {
@@ -82,6 +85,8 @@ public sealed class EngineService
         _playableClasses = null;
         _inGameClasses = null;
         _playableMods = null;
+        _allGearFamilies = null;
+        _allGearFamilyIndex = null;
         _warmedValueScopes.Clear();
         _valuePathReady = false;
         _vendorLoadTask = null;
@@ -158,6 +163,13 @@ public sealed class EngineService
     public IReadOnlyList<ModEntry> PlayableMods() =>
         _playableMods ??= ModSearch.MergeMods(
             InGameClasses().Select(c => ModsForClass(c.Id)));
+
+    /// <summary>All-gear families: the union view the global picker is built from.</summary>
+    private IReadOnlyList<ModFamily> AllGearFamilies() =>
+        _allGearFamilies ??= ModFamilies.CachedGroup(PlayableMods(), union: true);
+
+    private IReadOnlyDictionary<string, ModFamily> AllGearFamilyIndex() =>
+        _allGearFamilyIndex ??= ModFamilies.IndexOf(AllGearFamilies());
 
     /// <summary>
     /// Workbench exclusions are either catalog mod ids or normal-tier affix
@@ -476,6 +488,344 @@ public sealed class EngineService
             classScope: classScope);
     }
 
+    /// <summary>The chosen picks and their compiled query after per-scope representation selection.</summary>
+    public sealed record OptimizedCompileResult(
+        CompileResult Result, IReadOnlyList<WantedMod> Picks);
+
+    /// <summary>
+    /// Per-scope shortest valid query. Only tier name/range representations
+    /// are alternated; the candidates are already proven equivalent by the
+    /// exact-tier rules. Min/max, family, plain, raw, and gated-source picks
+    /// are fixed.
+    /// </summary>
+    public OptimizedCompileResult CompilePicksOptimized(
+        IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null)
+    {
+        var excludesList = excludes.ToList();
+        var externalList = externalIncludes?.ToList() ?? [];
+        var key = string.Join("\u0001",
+            matchAll ? "all" : "any",
+            itemClass ?? "",
+            classScope?.ToString() ?? "",
+            string.Join("\u0002", excludesList),
+            string.Join("\u0002", externalList),
+            string.Join("\u0003", picks.Select(PickSignature)));
+
+        return _optimizedPicks.GetOrAdd(
+            key,
+            _ => new Lazy<OptimizedCompileResult>(() =>
+                OptimizePicks(picks, excludesList, matchAll, itemClass, externalList, classScope))).Value;
+    }
+
+    private OptimizedCompileResult OptimizePicks(
+        IReadOnlyList<WantedMod> picks, IReadOnlyList<string> excludes, bool matchAll,
+        string? itemClass, IReadOnlyList<string> externalIncludes, ClassScope? classScope,
+        bool allowUnion = true)
+    {
+        var candidates = picks.Select(p => PickCandidates(p, itemClass)).ToList();
+        if (!matchAll && picks.Count > 1)
+        {
+            // A multi-pick any-of cannot express name AND range; the
+            // compiler drops the numeric requirement. Keep the stored pick
+            // fixed there so representation selection cannot re-impose it.
+            for (var i = 0; i < picks.Count; i++)
+                if (picks[i].NameRangeRequirement() is not null)
+                    candidates[i] = [picks[i]];
+        }
+        var current = picks.ToList();
+        var bestResult = CompilePicks(
+            current, excludes, matchAll, itemClass, externalIncludes, classScope);
+        IReadOnlyList<WantedMod> bestPicks = current;
+        if (candidates.Any(c => c.Count > 1))
+        {
+            var product = 1L;
+            foreach (var list in candidates)
+                product = Math.Min(512, product * list.Count);
+
+            if (product <= 512)
+            {
+                var combo = new List<WantedMod>(candidates.Count);
+                void Visit(int index)
+                {
+                    if (index == candidates.Count)
+                    {
+                        var result = CompilePicks(
+                            combo, excludes, matchAll, itemClass, externalIncludes, classScope);
+                        if (result.Query.Length > 0 &&
+                            result.Query.Length < bestResult.Query.Length)
+                        {
+                            bestResult = result;
+                            bestPicks = combo.ToList();
+                        }
+                        return;
+                    }
+                    foreach (var candidate in candidates[index])
+                    {
+                        combo.Add(candidate);
+                        Visit(index + 1);
+                        combo.RemoveAt(combo.Count - 1);
+                    }
+                }
+                Visit(0);
+            }
+            else
+            {
+                // Large scopes: coordinate descent instead of an exponential walk.
+                var changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    for (var i = 0; i < bestPicks.Count; i++)
+                    {
+                        foreach (var candidate in candidates[i])
+                        {
+                            if (candidate.Equals(bestPicks[i])) continue;
+                            var combo = bestPicks.ToList();
+                            combo[i] = candidate;
+                            var result = CompilePicks(
+                                combo, excludes, matchAll, itemClass, externalIncludes, classScope);
+                            if (result.Query.Length > 0 &&
+                                result.Query.Length < bestResult.Query.Length)
+                            {
+                                bestResult = result;
+                                bestPicks = combo;
+                                changed = true;
+                                break;
+                            }
+                        }
+                        if (changed) break;
+                    }
+                }
+            }
+        }
+
+        if (allowUnion && !matchAll)
+        {
+            foreach (var alternative in UnionRangeAlternatives(picks, itemClass))
+            {
+                var alt = OptimizePicks(
+                    alternative, excludes, matchAll, itemClass, externalIncludes, classScope,
+                    allowUnion: false);
+                if (alt.Result.Query.Length > 0 &&
+                    alt.Result.Query.Length < bestResult.Query.Length)
+                {
+                    bestResult = alt.Result;
+                    bestPicks = alt.Picks;
+                }
+            }
+        }
+
+        return new(bestResult, bestPicks);
+    }
+
+    private IReadOnlyList<WantedMod> PickCandidates(WantedMod pick, string? cls)
+    {
+        var fallback = new[] { pick };
+        if (pick.IsRawText || pick.VariantModIds is { Count: > 0 }) return fallback;
+        var info = ResolvePickTiers(pick, cls);
+        if (info is null) return fallback;
+        var family = info.Family;
+        var tier = info.AnchorTier;
+        var up = info.IsUp;
+        var result = new List<WantedMod> { pick };
+
+        var range = TierRangePick(family, tier, up);
+        var names = up
+            ? family.NamesFrom(tier)
+            : tier.Name.Length > 0 ? [tier.Name] : [];
+        var unfilteredOrNatural = (pick.MinValue is null && pick.MaxValue is null) ||
+            (pick.IsTierRange &&
+             FilterCoversSelectedTiers(info, pick.MinValue, pick.MaxValue));
+        if (unfilteredOrNatural && names.Count > 0)
+        {
+            var namePick = new WantedMod(
+                tier.Anchor.Id, names, RangeModIds: range?.RangeModIds);
+            if (PickTerms(namePick, cls).Count > 0) result.Add(namePick);
+        }
+
+        if (range is not null)
+        {
+            var clamped = pick.MinValue is not null || pick.MaxValue is not null
+                ? range with
+                {
+                    MinValue = pick.MinValue ?? range.MinValue,
+                    MaxValue = pick.MaxValue ?? range.MaxValue,
+                }
+                : range;
+            if (TierRangeValuesExclusive(
+                    info.CoveredTiers, cls, pick.MinValue, pick.MaxValue) &&
+                PickTerms(clamped, cls).Count > 0)
+                result.Add(clamped);
+        }
+
+        // A filter that still covers every roll of the selected tiers adds
+        // no constraint; dropping it restores the shorter name form.
+        if (pick.IsNamePick &&
+            (pick.MinValue is not null || pick.MaxValue is not null) &&
+            FilterCoversSelectedTiers(info, pick.MinValue, pick.MaxValue))
+        {
+            var unfiltered = pick with { MinValue = null, MaxValue = null };
+            if (PickTerms(unfiltered, cls).Count > 0) result.Add(unfiltered);
+        }
+        return result.Distinct().ToList();
+    }
+
+    private static bool FilterCoversSelectedTiers(
+        PickTierInfo info, double? min, double? max)
+    {
+        if (min is null && max is null) return false;
+        var sawLine = false;
+        foreach (var tier in info.CoveredTiers)
+        foreach (var member in tier.Members)
+        foreach (var line in member.StatLines)
+        {
+            if (line.MaxValue < line.MinValue) return false;
+            if (line.MinValue == 0 && line.MaxValue == 0) return false;
+            sawLine = true;
+            if (min is { } low && line.MinValue < low - 1e-9) return false;
+            if (max is { } high && line.MaxValue > high + 1e-9) return false;
+        }
+        return sawLine;
+    }
+
+    /// <summary>
+    /// Replaces any-of picks of the same family with one safe union range
+    /// when the selected tiers' roll spans cannot match an unselected mod.
+    /// </summary>
+    private IReadOnlyList<IReadOnlyList<WantedMod>> UnionRangeAlternatives(
+        IReadOnlyList<WantedMod> picks, string? cls)
+    {
+        if (picks.Count < 2) return [];
+        var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var i = 0; i < picks.Count; i++)
+        {
+            var pick = picks[i];
+            if (pick.IsRawText || pick.VariantModIds is { Count: > 0 })
+                continue;
+            if (!pick.IsNamePick && !pick.IsTierRange) continue;
+            var info = ResolvePickTiers(pick, cls);
+            if (info is null) continue;
+            if ((pick.MinValue is not null || pick.MaxValue is not null) &&
+                !(pick.IsTierRange &&
+                  FilterCoversSelectedTiers(info, pick.MinValue, pick.MaxValue)))
+                continue;
+            var key = info.Family.Key + "\u0001" + info.Family.Kind;
+            if (!groups.TryGetValue(key, out var indices))
+                groups[key] = indices = [];
+            indices.Add(i);
+        }
+
+        var replacements = new List<(int FirstIndex, WantedMod Pick)>();
+        foreach (var indices in groups.Values)
+        {
+            if (indices.Count < 2) continue;
+            if (BuildUnionRangeReplacement(picks, indices, cls) is { } replacement)
+                replacements.Add((indices.Min(), replacement));
+        }
+        if (replacements.Count == 0) return [];
+
+        var result = new List<IReadOnlyList<WantedMod>>();
+        foreach (var replacement in replacements)
+        {
+            var groupIndices = groups.Values
+                .First(indices => indices.Min() == replacement.FirstIndex)
+                .ToHashSet();
+            result.Add(ReplaceIndices(picks, groupIndices, replacement));
+        }
+        if (replacements.Count > 1)
+        {
+            var allIndices = replacements
+                .Select(r => groups.Values.First(indices => indices.Min() == r.FirstIndex))
+                .SelectMany(indices => indices)
+                .ToHashSet();
+            result.Add(ReplaceIndices(picks, allIndices,
+                replacements.Select(r => (r.FirstIndex, r.Pick)).ToList()));
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<WantedMod> ReplaceIndices(
+        IReadOnlyList<WantedMod> picks, HashSet<int> remove,
+        (int FirstIndex, WantedMod Pick) replacement) =>
+        ReplaceIndices(picks, remove, [replacement]);
+
+    private static IReadOnlyList<WantedMod> ReplaceIndices(
+        IReadOnlyList<WantedMod> picks, HashSet<int> remove,
+        IReadOnlyList<(int FirstIndex, WantedMod Pick)> replacements)
+    {
+        var byIndex = replacements.ToDictionary(x => x.FirstIndex, x => x.Pick);
+        var result = new List<WantedMod>(picks.Count);
+        for (var i = 0; i < picks.Count; i++)
+        {
+            if (byIndex.TryGetValue(i, out var added)) result.Add(added);
+            if (!remove.Contains(i)) result.Add(picks[i]);
+        }
+        return result;
+    }
+
+    private WantedMod? BuildUnionRangeReplacement(
+        IReadOnlyList<WantedMod> picks, IReadOnlyList<int> indices, string? cls)
+    {
+        PickTierInfo? first = null;
+        var coveredIndices = new HashSet<int>();
+        foreach (var index in indices)
+        {
+            var info = ResolvePickTiers(picks[index], cls);
+            if (info is null) return null;
+            if (first is null) first = info;
+            else if (!string.Equals(first.Family.Key, info.Family.Key, StringComparison.Ordinal) ||
+                     first.Family.IsUnion != info.Family.IsUnion)
+                return null;
+            var familyTiers = first.Family.Tiers;
+            foreach (var tier in info.CoveredTiers)
+            {
+                var tierIndex = -1;
+                for (var i = 0; i < familyTiers.Count; i++)
+                {
+                    if (ReferenceEquals(familyTiers[i], tier) ||
+                        (string.Equals(familyTiers[i].MergeKey, tier.MergeKey, StringComparison.Ordinal) &&
+                         string.Equals(familyTiers[i].Anchor.Id, tier.Anchor.Id, StringComparison.Ordinal)))
+                    {
+                        tierIndex = i;
+                        break;
+                    }
+                }
+                if (tierIndex < 0) return null;
+                coveredIndices.Add(tierIndex);
+            }
+        }
+        if (first is null || coveredIndices.Count == 0) return null;
+        var covered = coveredIndices.OrderBy(i => i).Select(i => first.Family.Tiers[i]).ToList();
+        if (!TierRangeValuesExclusive(covered, cls, null, null)) return null;
+        var ids = covered
+            .SelectMany(tier => tier.Members)
+            .Select(member => member.Id)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+        var lines = covered
+            .SelectMany(tier => tier.Members)
+            .SelectMany(member => member.StatLines)
+            .ToList();
+        if (lines.Count == 0 || lines.Any(line => line.MaxValue < line.MinValue)) return null;
+        var range = new WantedMod(
+            covered[0].Anchor.Id,
+            MinValue: lines.Min(line => line.MinValue),
+            MaxValue: lines.Max(line => line.MaxValue),
+            RangeModIds: ids);
+        return PickTerms(range, cls).Count > 0 ? range : null;
+    }
+
+    private static string PickSignature(WantedMod pick) =>
+        string.Join("\u0004",
+            pick.ModId,
+            string.Join("\u0002", pick.Names ?? []),
+            string.Join("\u0002", pick.VariantModIds ?? []),
+            string.Join("\u0002", pick.RangeModIds ?? []),
+            pick.MinValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            pick.MaxValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "");
+
     /// <summary>
     /// Workbench exclusions are usually catalog mod ids, but a guide import can
     /// carry a raw regex group (for example `parry|bow|scept`). The marker
@@ -678,16 +1028,150 @@ public sealed class EngineService
 
     /// <summary>The family containing this pick's anchor in the scope, if any.</summary>
     public ModFamily? FamilyFor(WantedMod pick, string? cls) =>
-        cls is null
-            ? null
-            : _familyByMod.GetOrAdd((pick.ModId, cls), key =>
-                new Lazy<ModFamily?>(() =>
+        _familyByMod.GetOrAdd((pick.ModId, cls), key =>
+            new Lazy<ModFamily?>(() =>
+            {
+                if (key.Class is null)
+                    return AllGearFamilyIndex().TryGetValue(key.ModId, out var allGear)
+                        ? allGear
+                        : null;
+                var mod = FindMod(key.ModId);
+                if (mod is null) return null;
+                return ModFamilies.CachedGroup(ModsForClass(key.Class!))
+                    .FirstOrDefault(family => family.MemberIds.Contains(mod.Id));
+            })).Value;
+
+    private sealed record PickTierInfo(
+        ModFamily Family,
+        ModTier AnchorTier,
+        IReadOnlyList<ModTier> CoveredTiers,
+        bool IsExact,
+        bool IsUp);
+
+    private static IReadOnlyList<ModTier> UpTiers(ModFamily family, ModTier tier) =>
+        family.Tiers.Where(t => t.RequiredLevel >= tier.RequiredLevel).ToList();
+
+    private static bool SameNameSet(IReadOnlyList<string>? left, IReadOnlyList<string> right)
+    {
+        if (left is null || left.Count != right.Count) return false;
+        return left.OrderBy(name => name, StringComparer.Ordinal)
+            .SequenceEqual(right.OrderBy(name => name, StringComparer.Ordinal), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Maps a stored pick back to its family tier selection in either a class
+    /// scope or the All-gear union scope. Only exact and tier-or-better
+    /// selections are resolved; arbitrary custom ranges stay fixed.
+    /// </summary>
+    private PickTierInfo? ResolvePickTiers(WantedMod pick, string? cls)
+    {
+        if (pick.IsRawText || pick.VariantModIds is { Count: > 0 }) return null;
+        if (!pick.IsNamePick && !pick.IsTierRange) return null;
+        var family = FamilyFor(pick, cls);
+        if (family is null || family.Source is
+            "desecrated" or "implicit" or "corrupted" or "augment" or "bonded")
+            return null;
+
+        if (pick.IsNamePick)
+        {
+            var names = pick.Names!;
+            var anchor = family.Tiers.FirstOrDefault(t =>
+                t.Anchor.Id == pick.ModId || t.MemberIds.Contains(pick.ModId));
+            if (anchor is not null)
+            {
+                if (names.Count == 1 && anchor.Name.Length > 0 &&
+                    string.Equals(names[0], anchor.Name, StringComparison.Ordinal))
+                    return new PickTierInfo(family, anchor, [anchor], true, false);
+                if (SameNameSet(names, family.NamesFrom(anchor)))
+                    return new PickTierInfo(family, anchor, UpTiers(family, anchor), false, true);
+            }
+            var byName = family.Tiers.FirstOrDefault(t =>
+                t.Name.Length > 0 && names.Count == 1 &&
+                string.Equals(names[0], t.Name, StringComparison.Ordinal));
+            if (byName is not null)
+                return new PickTierInfo(family, byName, [byName], true, false);
+            foreach (var tier in family.Tiers)
+            {
+                if (tier.Name.Length == 0) continue;
+                if (SameNameSet(names, family.NamesFrom(tier)))
+                    return new PickTierInfo(family, tier, UpTiers(family, tier), false, true);
+            }
+            return null;
+        }
+
+        var ids = pick.RangeModIds!.ToHashSet(StringComparer.Ordinal);
+        var covered = family.Tiers
+            .Where(tier => tier.MemberIds.Any(ids.Contains))
+            .ToList();
+        if (covered.Count == 0) return null;
+        var unionIds = covered
+            .SelectMany(tier => tier.Members)
+            .Select(member => member.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        if (!ids.SetEquals(unionIds)) return null;
+        if (covered.Count == 1 && ids.SetEquals(covered[0].MemberIds))
+            return new PickTierInfo(family, covered[0], covered, true, false);
+        var anchorTier = family.Tiers.FirstOrDefault(t => t.Anchor.Id == pick.ModId)
+                         ?? covered[0];
+        var up = UpTiers(family, anchorTier);
+        if (ids.SetEquals(up.SelectMany(tier => tier.Members).Select(member => member.Id)))
+            return new PickTierInfo(family, anchorTier, up, false, true);
+        return null;
+    }
+
+    /// <summary>
+    /// True when the clamped roll spans of the selected tiers cannot also
+    /// belong to any other catalog mod with the same stat pattern in the
+    /// scope. This is the extra condition a numeric range needs before it can
+    /// stand alone in place of an affix-name pick.
+    /// </summary>
+    private bool TierRangeValuesExclusive(
+        IReadOnlyList<ModTier> covered, string? cls, double? minValue, double? maxValue)
+    {
+        var selected = new HashSet<string>(StringComparer.Ordinal);
+        string? pattern = null;
+        var intervals = new List<(double Lo, double Hi)>();
+        foreach (var tier in covered)
+        {
+            if (tier.Members.Count == 0) return false;
+            foreach (var member in tier.Members)
+            {
+                selected.Add(member.Id);
+                if (member.StatLines.Count != 1) return false;
+                var line = member.StatLines[0];
+                if (line.MaxValue < line.MinValue) return false;
+                if (pattern is null) pattern = line.Pattern;
+                else if (!string.Equals(pattern, line.Pattern, StringComparison.Ordinal))
+                    return false;
+                var lo = minValue is { } min ? Math.Max(line.MinValue, min) : line.MinValue;
+                var hi = maxValue is { } max ? Math.Min(line.MaxValue, max) : line.MaxValue;
+                if (hi < lo - 1e-9) return false;
+                if (lo == 0 && hi == 0) return false;
+                intervals.Add((lo, hi));
+            }
+        }
+        if (pattern is null || intervals.Count == 0) return false;
+
+        foreach (var mod in _corpus.ModsWithPattern(pattern))
+        {
+            if (cls is not null && !mod.Classes.Contains(cls, StringComparer.Ordinal))
+                continue;
+            if (selected.Contains(mod.Id)) continue;
+            foreach (var line in mod.StatLines)
+            {
+                if (!string.Equals(line.Pattern, pattern, StringComparison.Ordinal))
+                    continue;
+                if (line.MaxValue < line.MinValue) continue;
+                if (line.MinValue == 0 && line.MaxValue == 0) continue;
+                foreach (var (lo, hi) in intervals)
                 {
-                    var mod = FindMod(key.ModId);
-                    if (mod is null) return null;
-                    return ModFamilies.CachedGroup(ModsForClass(key.Class!))
-                        .FirstOrDefault(family => family.MemberIds.Contains(mod.Id));
-                })).Value;
+                    if (line.MinValue <= hi + 1e-9 && lo <= line.MaxValue + 1e-9)
+                        return false;
+                }
+            }
+        }
+        return true;
+    }
 
     /// <summary>Numeric span of a plain/family/tier-range pick, or null when it has no real range.</summary>
     public sealed record NumericSpan(double Min, double Max, int Precision)
@@ -767,11 +1251,16 @@ public sealed class EngineService
     {
         if (fam.Source is "desecrated" or "implicit" or "corrupted" or "augment" or "bonded")
             return null;
-        if (fam.IsUnion || tier.Name.Length == 0) return null;
+        if ((fam.IsUnion && cls is not null) || tier.Name.Length == 0) return null;
         var rangePick = TierRangePick(fam, tier, up);
         if (rangePick is null) return null;
         var rangeTerms = PickTerms(rangePick, cls);
         if (rangeTerms.Count == 0) return null;
+
+        bool ExactForScope() => fam.IsUnion || cls is null
+            ? TierRangeValuesExclusive(
+                up ? UpTiers(fam, tier) : [tier], cls, null, null)
+            : TierRangeIsExact(fam, tier, cls, up);
 
         // A tier-or-better range is only safe when it cannot also match a
         // worse tier. If a worse tier's roll span overlaps the covered range,
@@ -782,7 +1271,7 @@ public sealed class EngineService
                 tier.Anchor.Id, fam.NamesFrom(tier), RangeModIds: rangePick.RangeModIds);
             var upNameTerms = PickTerms(upNamePick, cls);
             if (upNameTerms.Count == 0) return rangePick;
-            if (!TierRangeIsExact(fam, tier, cls, up: true)) return upNamePick;
+            if (!ExactForScope()) return upNamePick;
             var upRangeCost = string.Join("|", rangeTerms).Length;
             var upNameCost = string.Join("|", upNameTerms).Length;
             return upRangeCost <= upNameCost ? rangePick : upNamePick;
@@ -796,7 +1285,7 @@ public sealed class EngineService
         // A numeric range that covers a roll span shared with another tier
         // cannot distinguish the two affixes: the tier names are the only
         // exact discriminator. Use the name for that exact tier.
-        if (!TierRangeIsExact(fam, tier, cls, up: false)) return namePick;
+        if (!ExactForScope()) return namePick;
 
         var rangeCost = string.Join("|", rangeTerms).Length;
         var nameCost = string.Join("|", nameTerms).Length;
@@ -1006,22 +1495,30 @@ public sealed class EngineService
         IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes)> slots,
         IEnumerable<string> excludes,
         bool allowOverflow = false,
-        IEnumerable<string>? externalIncludes = null) =>
+        IEnumerable<string>? externalIncludes = null,
+        bool optimize = false) =>
         Combine(slots.Select(s => (s.Label, s.ClassId, s.Includes, false)),
-            excludes, allowOverflow, externalIncludes);
+            excludes, allowOverflow, externalIncludes, optimize);
 
     /// <summary>As above; a MatchAll slot requires every pick, each as its own group.</summary>
     public MultiPasteResult Combine(
         IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes, bool MatchAll)> slots,
         IEnumerable<string> excludes,
         bool allowOverflow = false,
-        IEnumerable<string>? externalIncludes = null)
+        IEnumerable<string>? externalIncludes = null,
+        bool optimize = false)
     {
-        var slotList = slots.Select(s => (
-            s.Label, s.ClassId, Includes: s.Includes.ToList(), s.MatchAll)).ToList();
         var excluded = excludes.ToList();
         var keywords = externalIncludes?.ToList() ?? [];
-        var key = CombineKey(slotList, excluded, keywords, allowOverflow);
+        var slotList = slots.Select(s =>
+        {
+            var includes = s.Includes.ToList();
+            if (optimize && includes.Count > 0)
+                includes = CompilePicksOptimized(
+                    includes, excluded, s.MatchAll, s.ClassId, keywords).Picks.ToList();
+            return (s.Label, s.ClassId, Includes: includes, s.MatchAll);
+        }).ToList();
+        var key = CombineKey(slotList, excluded, keywords, allowOverflow, optimize);
         return _combineCache.GetOrAdd(
             key,
             _ => new Lazy<MultiPasteResult>(() => _pasteComposer.Compose(
@@ -1061,8 +1558,9 @@ public sealed class EngineService
         IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slots,
         IReadOnlyList<string> excludes,
         IReadOnlyList<string> keywords,
-        bool allowOverflow) =>
-        (allowOverflow ? "1" : "0") + "\u0001" +
+        bool allowOverflow,
+        bool optimize) =>
+        (allowOverflow ? "1" : "0") + (optimize ? "1" : "0") + "\u0001" +
         string.Join("\u0004", slots.Select(slot =>
             slot.Label + "\u0002" + slot.ClassId + "\u0002" + (slot.MatchAll ? "1" : "0") +
             "\u0002" + string.Join("\u0003", slot.Includes.Select(PickKey)))) +

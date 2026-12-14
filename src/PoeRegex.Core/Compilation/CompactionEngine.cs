@@ -14,6 +14,8 @@ public sealed class CompactionEngine
 {
     private readonly EngineCorpus _corpus;
     private readonly ConcurrentDictionary<string, Lazy<string?>> _rangeCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<string?>> _compactGlobalCache =
+        new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<string>>> _planCache =
         new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<StatConstraint>>> _constraintCache =
@@ -175,12 +177,18 @@ public sealed class CompactionEngine
         IReadOnlyCollection<string> allowedPatterns)
     {
         var key = RangePlanKey(pattern, intervals, precision, itemClass, allowedPatterns);
+        string? fragment;
         if (_corpus.TryPrecomputedRangeFragment(key, out var precomputed))
-            return precomputed;
-        return _rangeCache.GetOrAdd(
-            key,
-            _ => new Lazy<string?>(() =>
-                BuildRangeFragment(pattern, intervals, precision, itemClass, allowedPatterns))).Value;
+            fragment = precomputed;
+        else
+            fragment = _rangeCache.GetOrAdd(
+                key,
+                _ => new Lazy<string?>(() =>
+                    BuildRangeFragment(pattern, intervals, precision, itemClass, allowedPatterns))).Value;
+        if (itemClass is null && fragment is not null &&
+            CompactGlobalRangeFragment(pattern, intervals, precision, fragment) is { } compact)
+            fragment = compact;
+        return fragment;
     }
 
     /// <summary>
@@ -287,6 +295,234 @@ public sealed class CompactionEngine
             }
         }
         return best;
+    }
+
+    /// <summary>
+    /// Global ranges have no class anchor to scope a short tail. When the
+    /// proven global family fragment is anchored around the first roll, a
+    /// bounded value class can reuse a proven suffix of that fragment; every
+    /// form is still run through the catalog proof before it is accepted.
+    /// </summary>
+    private string? CompactGlobalRangeFragment(
+        string pattern,
+        IReadOnlyList<(double Lo, double Hi)> intervals,
+        int precision,
+        string fallback)
+    {
+        var familyFragment = Lookup(pattern, null);
+        if (string.IsNullOrEmpty(familyFragment)) return null;
+        var key = RangePlanKey(pattern, intervals, precision, null, [pattern]);
+        var compact = _compactGlobalCache.GetOrAdd(
+            key,
+            _ => new Lazy<string?>(() => BuildCompactGlobalRangeFragment(
+                pattern, intervals, precision, familyFragment!, fallback.Length))).Value;
+        return compact is not null && compact.Length < fallback.Length ? compact : null;
+    }
+
+    private string? BuildCompactGlobalRangeFragment(
+        string pattern,
+        IReadOnlyList<(double Lo, double Hi)> intervals,
+        int precision,
+        string familyFragment,
+        int maxLength)
+    {
+        var body = familyFragment.StartsWith('^') ? familyFragment[1..] : familyFragment;
+        if (body.Contains('|') || body.Contains('(') || body.Contains(')'))
+            return null;
+        if (!SplitLeadingDigitToken(body, out var prefix, out var post)) return null;
+        var tails = CompactTailCandidates(post);
+        if (tails.Count == 0) return null;
+
+        var candidates = RangeRegex.Candidates(intervals, precision).ToList();
+        if (candidates.Count == 0) return null;
+        HashSet<string>? exactCandidates = null;
+        if (precision == 0)
+        {
+            var allowedValues = AllowedIntegerValues([pattern], intervals, null);
+            if (allowedValues.Count > 0)
+            {
+                var exact = RangeRegex.ExactIntegerCandidates(allowedValues);
+                if (exact.Count > 0)
+                {
+                    exactCandidates = new HashSet<string>(exact, StringComparer.Ordinal);
+                    foreach (var candidate in exact)
+                        if (!candidates.Contains(candidate)) candidates.Add(candidate);
+                    candidates = candidates
+                        .Distinct(StringComparer.Ordinal)
+                        .OrderBy(candidate => candidate.Length)
+                        .ThenBy(candidate => candidate, StringComparer.Ordinal)
+                        .ToList();
+                }
+            }
+        }
+
+        string? best = null;
+        var bestLength = maxLength;
+        foreach (var candidate in candidates)
+        {
+            var isExact = exactCandidates?.Contains(candidate) == true;
+            if (!isExact && !RangeRegex.MatchesIntervals(candidate, intervals, precision))
+                continue;
+            var value = candidate.Contains('|') ? "(" + candidate + ")" : candidate;
+            var forms = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var tail in tails)
+            {
+                if (tail.StartsWith(".+", StringComparison.Ordinal) ||
+                    tail.StartsWith(".*", StringComparison.Ordinal))
+                {
+                    forms.Add(prefix + value + tail);
+                    forms.Add(prefix + value + ".*" + tail[2..]);
+                }
+                forms.Add(prefix + value + ".*" + tail);
+            }
+            foreach (var form in forms
+                         .OrderBy(form => form.Length)
+                         .ThenBy(form => form, StringComparer.Ordinal))
+            {
+                if (form.Length >= bestLength) continue;
+                try
+                {
+                    _ = new Regex(
+                        form, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                }
+                catch (ArgumentException)
+                {
+                    continue;
+                }
+                var literal = ProofLiteral(form);
+                if (!CatalogRangeSafe(
+                        form, [pattern], intervals, null, isExact, literal))
+                    continue;
+                best = form;
+                bestLength = form.Length;
+                break;
+            }
+        }
+        return best;
+    }
+
+    private static bool SplitLeadingDigitToken(
+        string fragment, out string prefix, out string post)
+    {
+        prefix = "";
+        post = "";
+        var index = fragment.IndexOf(@"\d", StringComparison.Ordinal);
+        if (index < 0) return false;
+        prefix = fragment[..index];
+        var pos = index;
+        while (pos + 1 < fragment.Length &&
+               fragment[pos] == '\\' && fragment[pos + 1] == 'd')
+        {
+            pos += 2;
+            while (pos < fragment.Length && fragment[pos] is '+' or '*' or '?') pos++;
+            if (pos < fragment.Length && fragment[pos] == '{')
+            {
+                var close = fragment.IndexOf('}', pos);
+                if (close < 0) return false;
+                pos = close + 1;
+            }
+        }
+        post = fragment[pos..];
+        return post.Length > 0;
+    }
+
+    private static IReadOnlyList<string> CompactTailCandidates(string post)
+    {
+        var tails = new List<string>();
+        void Add(string tail)
+        {
+            if (tail.Length == 0 || tail.Contains('|') || !BalancedParens(tail) ||
+                tails.Contains(tail))
+                return;
+            tails.Add(tail);
+        }
+        Add(post);
+        var trimmed = post;
+        while (trimmed.StartsWith(".+", StringComparison.Ordinal) ||
+               trimmed.StartsWith(".*", StringComparison.Ordinal))
+        {
+            trimmed = trimmed[2..];
+            Add(trimmed);
+        }
+        foreach (var start in RegexTokenStarts(post))
+            if (start > 0 && start < post.Length) Add(post[start..]);
+        return tails;
+    }
+
+    private static bool BalancedParens(string text)
+    {
+        var depth = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                i++;
+                continue;
+            }
+            if (text[i] == '(') depth++;
+            else if (text[i] == ')' && --depth < 0) return false;
+        }
+        return depth == 0;
+    }
+
+    private static IReadOnlyList<int> RegexTokenStarts(string text)
+    {
+        var starts = new List<int> { 0 };
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (text[i] == '\\')
+            {
+                i = Math.Min(text.Length, i + 2);
+            }
+            else if (text[i] == '[')
+            {
+                i++;
+                while (i < text.Length && text[i] != ']')
+                {
+                    if (text[i] == '\\') i++;
+                    i++;
+                }
+                if (i < text.Length) i++;
+            }
+            else
+            {
+                i++;
+            }
+            while (i < text.Length && text[i] is '+' or '*' or '?') i++;
+            if (i > 0 && i < text.Length) starts.Add(i);
+        }
+        return starts;
+    }
+
+    private static string? ProofLiteral(string form)
+    {
+        string best = "";
+        var run = new System.Text.StringBuilder();
+        void Flush()
+        {
+            var text = run.ToString().Trim();
+            if (text.Length > best.Length) best = text;
+            run.Clear();
+        }
+        for (var i = 0; i < form.Length; i++)
+        {
+            var c = form[i];
+            if (c == '\\')
+            {
+                Flush();
+                i++;
+                continue;
+            }
+            if (char.IsLetterOrDigit(c) || c is ' ' or '%' or '\'' or '-' or '_')
+            {
+                run.Append(c);
+                continue;
+            }
+            Flush();
+        }
+        Flush();
+        return best.Length >= 3 ? best : null;
     }
 
     /// <summary>A range form and a literal every matching line must contain.</summary>
@@ -975,6 +1211,9 @@ public sealed class CompactionEngine
                     pattern, intervals, precision, itemClass, [pattern]);
         }
         if (!IsCleanFragment(range)) range = null;
+        if (itemClass is null && range is not null &&
+            CompactGlobalRangeFragment(pattern, intervals, precision, range) is { } compact)
+            range = compact;
 
         if (constraint.IsFullFamily)
         {

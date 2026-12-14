@@ -43,8 +43,8 @@ public class AnyOfUnionTests
     }
 
     [Theory]
-    [InlineData("boots-gloves.json", 293)]
-    [InlineData("ring-damage.json", 318)]
+    [InlineData("boots-gloves.json", 273)]
+    [InlineData("ring-damage.json", 298)]
     public void OverBudgetPastes_UseCompatibleAnyOfUnion(string fixture, int expectedLength)
     {
         var result = Compose(fixture);
