@@ -24,6 +24,7 @@ public sealed class EngineService
     private readonly ConcurrentDictionary<(string Query, string? ItemClass), ExplainResult> _explainCache = new();
     private readonly ConcurrentDictionary<(string PickKey, string? ItemClass), bool> _minCapable = new();
     private readonly ConcurrentDictionary<(WantedMod Pick, string? Class), Lazy<IReadOnlyList<string>>> _pickTerms = new();
+    private readonly ConcurrentDictionary<string, Lazy<OptimizedCompileResult>> _optimizedPicks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<string?>> _excludeFragments = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Exclusion, string? Class), Lazy<string?>> _excludeClaims = new();
     private readonly ConcurrentDictionary<string, IReadOnlyList<ModEntry>> _modsByClass = new(StringComparer.Ordinal);
@@ -475,6 +476,158 @@ public sealed class EngineService
             requiredGroups: requiredGroups.Count > 0 ? requiredGroups : null,
             classScope: classScope);
     }
+
+    /// <summary>The chosen picks and their compiled query after per-scope representation selection.</summary>
+    public sealed record OptimizedCompileResult(
+        CompileResult Result, IReadOnlyList<WantedMod> Picks);
+
+    /// <summary>
+    /// Per-scope shortest valid query. Only tier name/range representations
+    /// are alternated; the candidates are already proven equivalent by the
+    /// exact-tier rules. Min/max, family, plain, raw, and gated-source picks
+    /// are fixed.
+    /// </summary>
+    public OptimizedCompileResult CompilePicksOptimized(
+        IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null)
+    {
+        var excludesList = excludes.ToList();
+        var externalList = externalIncludes?.ToList() ?? [];
+        var key = string.Join("\u0001",
+            matchAll ? "all" : "any",
+            itemClass ?? "",
+            classScope?.ToString() ?? "",
+            string.Join("\u0002", excludesList),
+            string.Join("\u0002", externalList),
+            string.Join("\u0003", picks.Select(PickSignature)));
+
+        return _optimizedPicks.GetOrAdd(
+            key,
+            _ => new Lazy<OptimizedCompileResult>(() =>
+                OptimizePicks(picks, excludesList, matchAll, itemClass, externalList, classScope))).Value;
+    }
+
+    private OptimizedCompileResult OptimizePicks(
+        IReadOnlyList<WantedMod> picks, IReadOnlyList<string> excludes, bool matchAll,
+        string? itemClass, IReadOnlyList<string> externalIncludes, ClassScope? classScope)
+    {
+        var candidates = picks.Select(p => PickCandidates(p, itemClass)).ToList();
+        var current = picks.ToList();
+        var bestResult = CompilePicks(
+            current, excludes, matchAll, itemClass, externalIncludes, classScope);
+        var bestPicks = current;
+        if (candidates.All(c => c.Count <= 1)) return new(bestResult, bestPicks);
+
+        var product = 1L;
+        foreach (var list in candidates)
+            product = Math.Min(512, product * list.Count);
+
+        if (product <= 512)
+        {
+            var combo = new List<WantedMod>(candidates.Count);
+            void Visit(int index)
+            {
+                if (index == candidates.Count)
+                {
+                    var result = CompilePicks(
+                        combo, excludes, matchAll, itemClass, externalIncludes, classScope);
+                    if (result.Query.Length > 0 &&
+                        result.Query.Length < bestResult.Query.Length)
+                    {
+                        bestResult = result;
+                        bestPicks = combo.ToList();
+                    }
+                    return;
+                }
+                foreach (var candidate in candidates[index])
+                {
+                    combo.Add(candidate);
+                    Visit(index + 1);
+                    combo.RemoveAt(combo.Count - 1);
+                }
+            }
+            Visit(0);
+        }
+        else
+        {
+            // Large scopes: coordinate descent instead of an exponential walk.
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                for (var i = 0; i < bestPicks.Count; i++)
+                {
+                    foreach (var candidate in candidates[i])
+                    {
+                        if (candidate.Equals(bestPicks[i])) continue;
+                        var combo = bestPicks.ToList();
+                        combo[i] = candidate;
+                        var result = CompilePicks(
+                            combo, excludes, matchAll, itemClass, externalIncludes, classScope);
+                        if (result.Query.Length > 0 &&
+                            result.Query.Length < bestResult.Query.Length)
+                        {
+                            bestResult = result;
+                            bestPicks = combo;
+                            changed = true;
+                            break;
+                        }
+                    }
+                    if (changed) break;
+                }
+            }
+        }
+
+        return new(bestResult, bestPicks);
+    }
+
+    private IReadOnlyList<WantedMod> PickCandidates(WantedMod pick, string? cls)
+    {
+        var fallback = new[] { pick };
+        if (cls is null || pick.IsRawText ||
+            pick.MinValue is not null || pick.MaxValue is not null)
+            return fallback;
+        if (!pick.IsNamePick && !pick.IsTierRange) return fallback;
+        if (pick.VariantModIds is { Count: > 0 }) return fallback;
+
+        var fam = FamilyFor(pick, cls);
+        if (fam is null || fam.IsUnion ||
+            fam.Source is "desecrated" or "implicit" or "corrupted" or "augment" or "bonded")
+            return fallback;
+        var tier = fam.Tiers.FirstOrDefault(t =>
+            t.MemberIds.Contains(pick.ModId) ||
+            (pick.RangeModIds?.Any(t.MemberIds.Contains) ?? false));
+        if (tier is null || tier.Name.Length == 0) return fallback;
+
+        var up = pick.IsNamePick
+            ? (pick.Names?.Count ?? 0) > 1
+            : pick.RangeModIds is { Count: > 0 } ids && ids.Count > tier.MemberIds.Count;
+        var range = TierRangePick(fam, tier, up);
+        var names = up ? fam.NamesFrom(tier) : [tier.Name];
+        var result = new List<WantedMod> { pick };
+        if (names.Count > 0)
+        {
+            var namePick = new WantedMod(
+                tier.Anchor.Id, names, RangeModIds: range?.RangeModIds);
+            if (PickTerms(namePick, cls).Count > 0) result.Add(namePick);
+        }
+        if (range is not null &&
+            TierRangeIsExact(fam, tier, cls, up) &&
+            PickTerms(range, cls).Count > 0)
+        {
+            result.Add(range);
+        }
+        return result.Distinct().ToList();
+    }
+
+    private static string PickSignature(WantedMod pick) =>
+        string.Join("\u0004",
+            pick.ModId,
+            string.Join("\u0002", pick.Names ?? []),
+            string.Join("\u0002", pick.VariantModIds ?? []),
+            string.Join("\u0002", pick.RangeModIds ?? []),
+            pick.MinValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "",
+            pick.MaxValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "");
 
     /// <summary>
     /// Workbench exclusions are usually catalog mod ids, but a guide import can
@@ -1006,22 +1159,30 @@ public sealed class EngineService
         IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes)> slots,
         IEnumerable<string> excludes,
         bool allowOverflow = false,
-        IEnumerable<string>? externalIncludes = null) =>
+        IEnumerable<string>? externalIncludes = null,
+        bool optimize = false) =>
         Combine(slots.Select(s => (s.Label, s.ClassId, s.Includes, false)),
-            excludes, allowOverflow, externalIncludes);
+            excludes, allowOverflow, externalIncludes, optimize);
 
     /// <summary>As above; a MatchAll slot requires every pick, each as its own group.</summary>
     public MultiPasteResult Combine(
         IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes, bool MatchAll)> slots,
         IEnumerable<string> excludes,
         bool allowOverflow = false,
-        IEnumerable<string>? externalIncludes = null)
+        IEnumerable<string>? externalIncludes = null,
+        bool optimize = false)
     {
-        var slotList = slots.Select(s => (
-            s.Label, s.ClassId, Includes: s.Includes.ToList(), s.MatchAll)).ToList();
         var excluded = excludes.ToList();
         var keywords = externalIncludes?.ToList() ?? [];
-        var key = CombineKey(slotList, excluded, keywords, allowOverflow);
+        var slotList = slots.Select(s =>
+        {
+            var includes = s.Includes.ToList();
+            if (optimize && includes.Count > 0)
+                includes = CompilePicksOptimized(
+                    includes, excluded, s.MatchAll, s.ClassId, keywords).Picks.ToList();
+            return (s.Label, s.ClassId, Includes: includes, s.MatchAll);
+        }).ToList();
+        var key = CombineKey(slotList, excluded, keywords, allowOverflow, optimize);
         return _combineCache.GetOrAdd(
             key,
             _ => new Lazy<MultiPasteResult>(() => _pasteComposer.Compose(
@@ -1061,8 +1222,9 @@ public sealed class EngineService
         IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slots,
         IReadOnlyList<string> excludes,
         IReadOnlyList<string> keywords,
-        bool allowOverflow) =>
-        (allowOverflow ? "1" : "0") + "\u0001" +
+        bool allowOverflow,
+        bool optimize) =>
+        (allowOverflow ? "1" : "0") + (optimize ? "1" : "0") + "\u0001" +
         string.Join("\u0004", slots.Select(slot =>
             slot.Label + "\u0002" + slot.ClassId + "\u0002" + (slot.MatchAll ? "1" : "0") +
             "\u0002" + string.Join("\u0003", slot.Includes.Select(PickKey)))) +

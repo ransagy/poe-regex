@@ -642,7 +642,8 @@
                     active.SelectMany(v => v.Criteria.Excluded)
                         .Concat(State.Global.Excluded).Distinct(StringComparer.Ordinal),
                     allowOverflow: true,
-                    externalIncludes: State.ExternalIncludes);
+                    externalIncludes: State.ExternalIncludes,
+                    optimize: true);
             }
         }
         _tasks = tasks;
@@ -677,8 +678,8 @@
     {
         // allowOverflow: a picked string always keeps its value; over-budget
         // states render with the k/N meter instead of a placeholder.
-        var result = Engine.CompilePicks(
-            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope);
+        var result = Engine.CompilePicksOptimized(
+            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope).Result;
         return new TaskView(cardId, title, itemClass, result);
     }
 
