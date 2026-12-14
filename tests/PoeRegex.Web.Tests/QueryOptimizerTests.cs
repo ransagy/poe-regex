@@ -74,7 +74,7 @@ public class QueryOptimizerTests
             [("body", "Body Armour", new[] { withMin }, false)],
             [], allowOverflow: true, optimize: true);
 
-        paste.Query.Should().Contain("Virile");
+        paste.Query.Should().Contain("Virile", $"q={paste.Query} groups={paste.Groups.Count} diag={string.Join(" | ", paste.Diagnostics.Select(d => d.Code + ":" + d.Message))}");
         var high = new[]
         {
             "Item Class: Body Armours",
@@ -90,4 +90,26 @@ public class QueryOptimizerTests
         ItemMatcher.Match(paste.Query, high, Engine.Syntax).Match.Should().BeTrue();
         ItemMatcher.Match(paste.Query, low, Engine.Syntax).Match.Should().BeFalse();
     }
+    [Fact]
+    public void FullCombined_DoesNotExceedTheStandardPaste()
+    {
+        var polished = PolishedOnGloves();
+        var bootsFamily = Family("Boots", "MovementVelocity");
+        var sprinter = Engine.BestTierPick(
+            bootsFamily, bootsFamily.Tiers.Single(t => t.Name == "Sprinter's"),
+            up: false, "Boots")!;
+        var slots = new (string Label, string ClassId, IEnumerable<WantedMod> Includes, bool MatchAll)[]
+        {
+            ("gloves", "Gloves", new[] { polished, new WantedMod("AddedFireDamage1") }, false),
+            ("boots", "Boots", new[] { sprinter }, false),
+            ("helmet", "Helmet", new[] { new WantedMod("ItemFoundRarityIncrease1") }, false),
+        };
+
+        var standard = Engine.Combine(slots, [], allowOverflow: true, optimize: false);
+        var optimized = Engine.Combine(slots, [], allowOverflow: true, optimize: true);
+
+        optimized.Query.Should().NotBeNullOrWhiteSpace();
+        optimized.Length.Should().BeLessThanOrEqualTo(standard.Length);
+    }
+
 }

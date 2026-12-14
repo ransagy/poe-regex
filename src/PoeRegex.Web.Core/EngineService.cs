@@ -581,6 +581,76 @@ public sealed class EngineService
         return new(bestResult, bestPicks);
     }
 
+    /// <summary>
+    /// Top per-scope candidate pick sets, used by the combined-paste beam.
+    /// The current set is always a candidate; results are distinct by query
+    /// and sorted by query length.
+    /// </summary>
+    public IReadOnlyList<OptimizedCompileResult> CompilePicksCandidateSets(
+        IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null, int take = 4)
+    {
+        var excludesList = excludes.ToList();
+        var externalList = externalIncludes?.ToList() ?? [];
+        var candidates = picks.Select(p => PickCandidates(p, itemClass)).ToList();
+        var results = new List<OptimizedCompileResult>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(IReadOnlyList<WantedMod> combo)
+        {
+            var result = CompilePicks(
+                combo, excludesList, matchAll, itemClass, externalList, classScope);
+            if (result.Query.Length > 0 && seen.Add(result.Query))
+                results.Add(new OptimizedCompileResult(result, combo.ToList()));
+        }
+
+        var product = 1L;
+        foreach (var list in candidates)
+            product = Math.Min(512, product * list.Count);
+
+        if (product <= 512)
+        {
+            var combo = new List<WantedMod>(candidates.Count);
+            void Visit(int index)
+            {
+                if (index == candidates.Count)
+                {
+                    Add(combo);
+                    return;
+                }
+                foreach (var candidate in candidates[index])
+                {
+                    combo.Add(candidate);
+                    Visit(index + 1);
+                    combo.RemoveAt(combo.Count - 1);
+                }
+            }
+            Visit(0);
+        }
+        else
+        {
+            var best = OptimizePicks(
+                picks, excludesList, matchAll, itemClass, externalList, classScope);
+            Add(best.Picks);
+            for (var i = 0; i < best.Picks.Count; i++)
+            {
+                foreach (var candidate in candidates[i])
+                {
+                    if (candidate.Equals(best.Picks[i])) continue;
+                    var combo = best.Picks.ToList();
+                    combo[i] = candidate;
+                    Add(combo);
+                }
+            }
+        }
+
+        return results
+            .OrderBy(result => result.Result.Query.Length)
+            .ThenBy(result => result.Result.Query, StringComparer.Ordinal)
+            .Take(Math.Max(1, take))
+            .ToList();
+    }
+
     private IReadOnlyList<WantedMod> PickCandidates(WantedMod pick, string? cls)
     {
         var fallback = new[] { pick };
@@ -1174,24 +1244,105 @@ public sealed class EngineService
     {
         var excluded = excludes.ToList();
         var keywords = externalIncludes?.ToList() ?? [];
-        var slotList = slots.Select(s =>
-        {
-            var includes = s.Includes.ToList();
-            if (optimize && includes.Count > 0)
-                includes = CompilePicksOptimized(
-                    includes, excluded, s.MatchAll, s.ClassId, keywords).Picks.ToList();
-            return (s.Label, s.ClassId, Includes: includes, s.MatchAll);
-        }).ToList();
+        var slotList = slots.Select(s => (
+            s.Label, s.ClassId, Includes: s.Includes.ToList(), s.MatchAll)).ToList();
         var key = CombineKey(slotList, excluded, keywords, allowOverflow, optimize);
         return _combineCache.GetOrAdd(
             key,
-            _ => new Lazy<MultiPasteResult>(() => _pasteComposer.Compose(
-                slotList.Select(s => PasteCriterionFor(
-                    s.Label, s.ClassId, s.Includes, s.MatchAll)).ToList(),
-                excluded.Select(ExclusionRequirement),
-                allowOverflow,
-                keywords))).Value;
+            _ => new Lazy<MultiPasteResult>(() => ComposeCombined(
+                slotList, excluded, keywords, allowOverflow, optimize))).Value;
     }
+
+    private MultiPasteResult ComposeCombined(
+        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slotList,
+        IReadOnlyList<string> excluded,
+        IReadOnlyList<string> keywords,
+        bool allowOverflow,
+        bool optimize)
+    {
+        MultiPasteResult Compose(IReadOnlyList<PasteSlotCriterion> criteria) =>
+            _pasteComposer.Compose(
+                criteria, excluded.Select(ExclusionRequirement), allowOverflow, keywords);
+
+        var currentCriteria = slotList
+            .Select(s => PasteCriterionFor(s.Label, s.ClassId, s.Includes, s.MatchAll))
+            .ToList();
+        var current = Compose(currentCriteria);
+        if (!optimize || slotList.Count == 0) return current;
+
+        var choices = slotList.Select(s =>
+        {
+            if (s.Includes.Count == 0)
+                return new List<PasteSlotCriterion>
+                {
+                    PasteCriterionFor(s.Label, s.ClassId, s.Includes, s.MatchAll),
+                };
+            var sets = CompilePicksCandidateSets(
+                s.Includes, excluded, s.MatchAll, s.ClassId, keywords, take: 4);
+            return sets
+                .Select(set => PasteCriterionFor(s.Label, s.ClassId, set.Picks, s.MatchAll))
+                .ToList();
+        }).ToList();
+
+        var product = 1L;
+        foreach (var list in choices)
+            product = Math.Min(512, product * list.Count);
+
+        if (product <= 256)
+        {
+            var combo = new List<PasteSlotCriterion>(choices.Count);
+            var best = current;
+            void Visit(int index)
+            {
+                if (index == choices.Count)
+                {
+                    var result = Compose(combo);
+                    if (result.Length < best.Length) best = result;
+                    return;
+                }
+                foreach (var candidate in choices[index])
+                {
+                    combo.Add(candidate);
+                    Visit(index + 1);
+                    combo.RemoveAt(combo.Count - 1);
+                }
+            }
+            Visit(0);
+            return best;
+        }
+
+        // Large paste: keep the best eight partial compositions at each slot.
+        var beam = new List<(List<PasteSlotCriterion> Criteria, MultiPasteResult Result)>
+        {
+            (new List<PasteSlotCriterion>(), current),
+        };
+        foreach (var slotChoices in choices)
+        {
+            var next = new Dictionary<string, (List<PasteSlotCriterion>, MultiPasteResult)>(StringComparer.Ordinal);
+            foreach (var (prefix, _) in beam)
+            {
+                foreach (var candidate in slotChoices)
+                {
+                    var criteria = new List<PasteSlotCriterion>(prefix) { candidate };
+                    var result = Compose(criteria);
+                    if (!next.TryGetValue(result.Query, out var existing) ||
+                        result.Length < existing.Item2.Length)
+                        next[result.Query] = (criteria, result);
+                }
+            }
+            beam = next.Values
+                .OrderBy(x => x.Item2.Length)
+                .ThenBy(x => x.Item2.Query, StringComparer.Ordinal)
+                .Take(8)
+                .ToList();
+        }
+        var bestBeam = beam
+            .OrderBy(x => x.Item2.Length)
+            .ThenBy(x => x.Item2.Query, StringComparer.Ordinal)
+            .FirstOrDefault();
+        return bestBeam.Item2 ?? current;
+    }
+
 
     private static PasteSlotCriterion PasteCriterionFor(
         string label, string classId, IReadOnlyList<WantedMod> includes, bool matchAll)
