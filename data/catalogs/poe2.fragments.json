@@ -1,6 +1,6 @@
 {
   "Game": "poe2",
-  "DataVersion": "1.0.0.2",
+  "DataVersion": "1.0.0.3.3",
   "TargetModel": "advanced-ranges-v1",
   "Global": {
     "Invocated Spells deal \u0001% more Damage": "vo.\u002Bor",
@@ -42738,8 +42738,7 @@
         "CorruptionIncreasedSkillSpeed1",
         "CorruptionDexterity1",
         "CorruptionIntelligence1",
-        "CorruptionIncreasedMana1",
-        "bonded:RuneConvertChaos:weapon"
+        "CorruptionIncreasedMana1"
       ],
       "Dagger": [
         "AbyssModDaggerUlamanPrefixAmbushingSkillDamage",
@@ -42923,7 +42922,6 @@
         "augment:RuneStrength:all-equipment",
         "augment:RuneStrengthGreater:all-equipment",
         "augment:RuneStrengthPerfect:all-equipment",
-        "ChaosDamagePercent1\u0001ChaosDamagePercent2\u0001ChaosDamagePercent3\u0001ChaosDamagePercent4\u0001ChaosDamagePercent5\u0001ChaosDamagePercent6",
         "WeaponElementalDamage1\u0001WeaponElementalDamage2\u0001WeaponElementalDamage3\u0001WeaponElementalDamage4\u0001WeaponElementalDamage5\u0001WeaponElementalDamage6_\u0001WeaponElementalDamageOnTwohandWeapon1\u0001WeaponElementalDamageOnTwohandWeapon2____\u0001WeaponElementalDamageOnTwohandWeapon3\u0001WeaponElementalDamageOnTwohandWeapon4\u0001WeaponElementalDamageOnTwohandWeapon5\u0001WeaponElementalDamageOnTwohandWeapon6",
         "AbyssModDaggerAmanamuPrefixImpaleEffect\u0001AbyssModTrapAmanamuPrefixImpaleEffect",
         "AbyssMod1HSwordUlamanPrefixDamagingAilmentMagnitude\u0001AbyssMod2HSwordUlamanPrefixDamagingAilmentMagnitude\u0001AbyssModStaffUlamanPrefixMagnitudeOfDamagingAilments\u0001AbyssModTrapUlamanPrefixDamagingAilmentMagnitude",
@@ -43345,7 +43343,6 @@
         "augment:RuneIntelligenceGreater:all-equipment",
         "augment:RuneIntelligencePerfect:all-equipment",
         "AbyssMod1HSwordAmanamuPrefixAttackDamageWhileSurrounded\u0001AbyssMod2HSwordAmanamuPrefixAttackDamageWhileSurrounded",
-        "ChaosDamagePercent1\u0001ChaosDamagePercent2\u0001ChaosDamagePercent3\u0001ChaosDamagePercent4\u0001ChaosDamagePercent5\u0001ChaosDamagePercent6",
         "AbyssMod1HSwordUlamanPrefixSkillFromReadyStanceDamage\u0001AbyssMod2HSwordUlamanPrefixSkillFromReadyStanceDamage",
         "AbyssMod1HSwordKurgalPrefixDamageWhile5BuriedBladesInPresence\u0001AbyssMod2HSwordKurgalPrefixDamageWhile5BuriedBladesInPresence",
         "WeaponElementalDamage1\u0001WeaponElementalDamage2\u0001WeaponElementalDamage3\u0001WeaponElementalDamage4\u0001WeaponElementalDamage5\u0001WeaponElementalDamage6_\u0001WeaponElementalDamageOnTwohandWeapon1\u0001WeaponElementalDamageOnTwohandWeapon2____\u0001WeaponElementalDamageOnTwohandWeapon3\u0001WeaponElementalDamageOnTwohandWeapon4\u0001WeaponElementalDamageOnTwohandWeapon5\u0001WeaponElementalDamageOnTwohandWeapon6",
@@ -43565,7 +43562,6 @@
         "augment:RuneIntelligenceGreater:all-equipment",
         "augment:RuneIntelligencePerfect:all-equipment",
         "AbyssModBowSpearAmanamuPrefixAttackSkillAreaOfEffect",
-        "ChaosDamagePercent1\u0001ChaosDamagePercent2\u0001ChaosDamagePercent3\u0001ChaosDamagePercent4\u0001ChaosDamagePercent5\u0001ChaosDamagePercent6",
         "AbyssMod1HMaceAmanamuPrefixDamageAgainstFullyArmourBrokenEnemies\u0001AbyssMod2HMaceAmanamuPrefixDamageAgainstFullyArmourBrokenEnemies",
         "AbyssMod1HMaceUlamanPrefixDamageWhileActiveTotem\u0001AbyssMod2HMaceUlamanPrefixDamageWhileActiveTotem",
         "WeaponElementalDamage1\u0001WeaponElementalDamage2\u0001WeaponElementalDamage3\u0001WeaponElementalDamage4\u0001WeaponElementalDamage5\u0001WeaponElementalDamage6_\u0001WeaponElementalDamageOnTwohandWeapon1\u0001WeaponElementalDamageOnTwohandWeapon2____\u0001WeaponElementalDamageOnTwohandWeapon3\u0001WeaponElementalDamageOnTwohandWeapon4\u0001WeaponElementalDamageOnTwohandWeapon5\u0001WeaponElementalDamageOnTwohandWeapon6",
@@ -43759,7 +43755,6 @@
         "augment:RuneStun:martial-weapon",
         "augment:RuneStunGreater:martial-weapon",
         "augment:RuneStunPerfect:martial-weapon",
-        "ChaosDamagePercent1\u0001ChaosDamagePercent2\u0001ChaosDamagePercent3\u0001ChaosDamagePercent4\u0001ChaosDamagePercent5\u0001ChaosDamagePercent6",
         "WeaponElementalDamage1\u0001WeaponElementalDamage2\u0001WeaponElementalDamage3\u0001WeaponElementalDamage4\u0001WeaponElementalDamage5\u0001WeaponElementalDamage6_\u0001WeaponElementalDamageOnTwohandWeapon1\u0001WeaponElementalDamageOnTwohandWeapon2____\u0001WeaponElementalDamageOnTwohandWeapon3\u0001WeaponElementalDamageOnTwohandWeapon4\u0001WeaponElementalDamageOnTwohandWeapon5\u0001WeaponElementalDamageOnTwohandWeapon6",
         "AbyssMod1HSwordUlamanPrefixDamagingAilmentMagnitude\u0001AbyssMod2HSwordUlamanPrefixDamagingAilmentMagnitude\u0001AbyssModStaffUlamanPrefixMagnitudeOfDamagingAilments\u0001AbyssModTrapUlamanPrefixDamagingAilmentMagnitude",
         "MaximumLifeIncrease1\u0001MaximumLifeIncrease2\u0001MaximumLifeIncrease3",
@@ -46696,7 +46691,6 @@
         "augment:RuneIntelligence:all-equipment",
         "augment:RuneIntelligenceGreater:all-equipment",
         "augment:RuneIntelligencePerfect:all-equipment",
-        "ChaosDamagePercent1\u0001ChaosDamagePercent2\u0001ChaosDamagePercent3\u0001ChaosDamagePercent4\u0001ChaosDamagePercent5\u0001ChaosDamagePercent6",
         "WeaponElementalDamage1\u0001WeaponElementalDamage2\u0001WeaponElementalDamage3\u0001WeaponElementalDamage4\u0001WeaponElementalDamage5\u0001WeaponElementalDamage6_\u0001WeaponElementalDamageOnTwohandWeapon1\u0001WeaponElementalDamageOnTwohandWeapon2____\u0001WeaponElementalDamageOnTwohandWeapon3\u0001WeaponElementalDamageOnTwohandWeapon4\u0001WeaponElementalDamageOnTwohandWeapon5\u0001WeaponElementalDamageOnTwohandWeapon6",
         "AbyssMod1HSwordUlamanPrefixDamagingAilmentMagnitude\u0001AbyssMod2HSwordUlamanPrefixDamagingAilmentMagnitude\u0001AbyssModStaffUlamanPrefixMagnitudeOfDamagingAilments\u0001AbyssModTrapUlamanPrefixDamagingAilmentMagnitude",
         "MaximumLifeIncrease1\u0001MaximumLifeIncrease2\u0001MaximumLifeIncrease3",

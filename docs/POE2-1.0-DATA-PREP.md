@@ -1,14 +1,14 @@
 # PoE2 1.0 data prep
 
-_Last checked: 2026-12-11._
+_Last checked: 2026-12-14._
 
-ExileData now publishes the full `1.0.0.2` PoE2 export; RePoE is still on
-`0.5.5.10`. The catalog is built from ExileData 1.0.0.2 and can move back to
+ExileData now publishes the full `1.0.0.3.3` PoE2 export; RePoE is still on
+`0.5.5.10`. The catalog is built from ExileData 1.0.0.3.3 and can move back to
 RePoE when that export catches up.
 
 ## Current build
 
-The 1.0.0.2 catalog has 27 playable classes and 2,393 mods. The exact table
+The 1.0.0.3.3 catalog has 27 playable classes and 2,393 mods. The exact table
 has 823 global patterns, 27 classes, 3,315 class fragments, and 0 unresolved
 scopes; the matrix proof covers 4,708 scopes. The four graduated classes have
 the expected mod coverage; Claw, Flail, One Hand Axe, and Two Hand Axe have
@@ -16,19 +16,32 @@ zero in-game mods. The vendor corpus has 34 classes and 139,207 lines. The
 four shield classes and Buckler share the shield augment family as described
 below.
 
-1.0.0.2 is a corrective export. Freeze Buildup, Flammability Magnitude, and
+1.0.0.2 was a corrective export. Freeze Buildup, Flammability Magnitude, and
 chance to Shock no longer carry the bogus `default` spawn tag: those nine
 normal mods now apply only to Wands and Staves. The Talisman Flammability
 implicit and the Soul Core of Tzamoto Freeze augment become visible on the
 classes that previously relied on the over-broad normal families, adding two
 catalog mods.
 
+1.0.0.3.3 is a metadata-only export. Against 1.0.0.2, only `mods.min.json`
+and `stat_translations/stat_descriptions.min.json` changed. `mods.min.json`
+adds zero-weight `shield` and `focus` spawn tags to three conqueror
+body-armour mods; that domain is excluded from the gear catalog, so no
+catalog rows move. `stat_descriptions.min.json` adds `trade_stats` metadata
+to 42 entries with no English-string changes. The other seven builder inputs
+are byte-identical. The catalog and exact table are unchanged apart from
+`dataVersion`; the regenerated table keeps the same fragments, class scopes,
+range plans, and counts. The matching-table min-capability pass drops six
+stale class-scope marks (the increased Chaos Damage family on five weapon
+classes and a Ring chaos-conversion augment) that the live probe rejects; no
+fragments or counts move.
+
 ## Sources
 
 - Patch notes: <https://pathofexile2.com/community/post/683>
 - Full Release Item Filter Information:
   <https://pathofexile2.com/news/1420>
-- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.2/>
+- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.3.3/>
 - Passive tree export 1.0.0:
   <https://github.com/grindinggear/poe2-skilltree-export/releases/tag/1.0.0>
 - RePoE PoE2 export: <https://repoe-fork.github.io/poe2/>
@@ -104,7 +117,11 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
   unfactored reverse table yet, including the Thorns range family. The importer
   reports a diagnostic instead of broadening the query.
 - The `MinCapable` precompute was regenerated with an in-tier probe, so normal
-  tiers keep their min-value control; verify it in the final table.
+  tiers keep their min-value control; verify it in the final table. The probe
+  uses the table embedded in the build, and a `dataVersion` mismatch makes
+  the corpus ignore that table. Generate the shipped precompute against a
+  table whose version matches the catalog (see the two-pass note below), or
+  table hits and the browser fallback can disagree.
 
 ## Refresh checklist
 
@@ -112,7 +129,7 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 
    ```sh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch \
-     --source exiledata --version 1.0.0.2 --refresh
+     --source exiledata --version 1.0.0.3.3 --refresh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit \
      --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```
@@ -144,6 +161,14 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
    computes the min-capability precompute from the exact table being written
    in the same pass; still rebuild with `--no-incremental` before standalone
    proof/tests so embedded resources match the regenerated data.
+
+   The table's `MinCapable` precompute is probed through the table embedded
+   in the build. The first `matrix-solve` runs with the previous release
+   embedded, so after rebuilding with the new table run `matrix-table` again
+   with the same `--matrix` and `--prefer` inputs, rebuild, and regenerate
+   the proof/status. This second pass does not change any fragment; it only
+   makes the min-capability precompute agree with the browser's matching-table
+   fallback.
 
 6. Run the compatibility checks. Old snapshots and share links carrying
    `Shield` must restore as the three split variants; old raw query strings may

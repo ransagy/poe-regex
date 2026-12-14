@@ -57,10 +57,13 @@ dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-s
 
 ## PoE2 files
 
-The current 1.0.0.2 catalog uses the ExileData secondary source because RePoE
-is still on 0.5.5.10. The table below names the same nine files in both
-exports. See [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md) for the class
-changes and refresh checklist.
+The current 1.0.0.3.3 catalog uses the ExileData secondary source because
+RePoE is still on 0.5.5.10. The 1.0.0.3.3 export changes only `mods.min.json`
+and `stat_translations/stat_descriptions.min.json`; the catalog and exact
+table are unchanged apart from their `dataVersion`. The table below names the
+same nine files in both exports. See
+[`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md) for the class changes and
+refresh checklist.
 
 ### Used
 

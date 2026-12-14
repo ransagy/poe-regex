@@ -19,6 +19,10 @@ Status: `docs/CANDIDATE-STATUS-poe2.json`
 Proof: `docs/CANDIDATE-PROOF-poe2.json`  
 Table: `data/catalogs/poe2.fragments.json`
 
+The current table is `dataVersion: 1.0.0.3.3`. That export changes only
+modifier and stat-description metadata, so every fragment, class scope, range
+plan, and count below is unchanged from 1.0.0.2.
+
 ## Model and policy
 
 - Every emitted fragment is a **single quoted block**.
