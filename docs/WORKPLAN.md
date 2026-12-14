@@ -61,28 +61,48 @@ Current planned and parked work. Behavior is documented in
   there explains multi-effect searches, covered rows, duplicate merging, and
   exclusions. Includes and exclusions are mutually exclusive per search;
   duplicate exclusion fragments collapse in the compiler.
-- Tier ranges: a canonical `StatConstraint`/planner normalizes exact tiers,
-  “or better”, family picks, and min/max into one lossless interval set.
-  Multi-value families use one combined family+range fragment for exact and
-  up tiers; a single-value family (`+1 Skills`) keeps the shorter affix-name
-  form. Four exact tiers, Stallion’s or better, and the same tier set compile
-  identically and independent of pick order; first-tier “or better” equals
-  the family pick. The pick row shows the
-  explicit range (for example `20–35% increased Movement Speed`); a legacy
-  name-up row shows the compact equivalent range
-  (`= 20–35% increased Movement Speed`). The range is proven against the
-  catalog: every matched line must be an allowed pattern and its first roll
-  must sit inside the requested intervals. Min/max boxes appear when the
-  pick covers more than one numeric value; a single fixed value (one fixed
-  tier or `+1 Skills`) hides both, and a legacy exact ranged name pick
-  converts to its range pick on the first filter. Integer stats use whole
-  numbers, decimal stats keep the game's displayed precision (including
-  extra digits such as 2.03 in a 1.5–2.5 stat), and the range stays in the
-  same quoted fragment as the family text. Cross-slot tier ranges group by
-  covered intervals and min/max, including exact+up unions when the extra
-  span does not exist for the narrower class; otherwise the groups stay
-  separate. Factoring never splits character classes/groups. PoE2 exclusions
-  use `"!term"` like PoE1.
+- Tier representation and optimizer: a canonical `StatConstraint`/planner
+  normalizes exact tiers, “or better”, family picks, and min/max into one
+  lossless interval set. An exact tier uses its affix name when its roll span
+  overlaps another tier; otherwise it keeps the shorter exact range or name.
+  An “or better” pick uses the exact set of its own and better affix names
+  when a range would also match a worse tier; otherwise it keeps the shorter
+  range/name form. The same rule covers All-gear union picks, with compact
+  bounded global ranges derived from the proven global family fragment
+  (for example `(15|[23][05]).*v.+eed$`). A single-value family (`+1 Skills`)
+  keeps the shorter
+  affix-name form. Four exact tiers, Stallion’s or better, and the same tier
+  set compile equivalently and independent of pick order; first-tier “or
+  better” equals the family pick. A range pick row shows the explicit range
+  (for example `20–35% increased Movement Speed`); a legacy name-up row shows
+  the compact equivalent range (`= 20–35% increased Movement Speed`). The
+  range is proven against the catalog: every matched line must be an allowed
+  pattern and its first roll must sit inside the requested intervals. Min/max
+  boxes appear when the pick covers more than one numeric value; a single
+  fixed value (one fixed tier or `+1 Skills`) hides both. Adding a filter to
+  an exact name pick keeps the name and attaches its range ids (including
+  All gear); clearing the filter returns to the name. A name pick with a
+  min/max compiles as name plus range for a single pick or All-of; the
+  optimizer collapses a uniquely clamped span to numeric-only range. A
+  multi-pick Any-of cannot express name AND range, hides the controls, shows
+  the inline warning, and is rejected by the validator; the optimizer keeps
+  that pick fixed. A legacy exact ranged name pick without range metadata
+  gains those ids on the first filter. Integer stats use whole numbers,
+  decimal stats keep the game's
+  displayed precision (including extra digits such as 2.03 in a 1.5–2.5
+  stat), and a range stays in the same quoted fragment as the family text.
+  `CompilePicksOptimized` selects the shortest proven representation for
+  every picker shape (including min collapse, safe any-of union ranges,
+  All-gear/global compact bounded ranges, and restored picks);
+  `Combine(... optimize: true)` searches the top per-scope
+  candidates across slots and accepts only a final query the
+  `CrossSlotOracle` proves equivalent to the standard query on per-slot
+  catalog probes. Saved default exact/up tier ranges migrate to the current
+  form on restore; user min/max and custom ranges are preserved. Cross-slot
+  tier ranges group by covered intervals and min/max, including exact+up
+  unions when the extra span does not exist for the narrower class; otherwise
+  the groups stay separate. Factoring never splits character classes/groups.
+  PoE2 exclusions use `"!term"` like PoE1.
 - Common picks: the pre-typing shortlist is data-driven from
   `data/common-picks.json`. `classes` is a runtime scope, so Helmet minion
   levels and Gloves attack-only added damage stay out of All gear while the
@@ -129,6 +149,7 @@ is the status source of truth.
 | STR-3 | Share payload compaction | Deferred | Token is 828 chars for a typical 10-slot state; not a current constraint |
 | STR-4 | Safe cross-term regex factoring | Done | Token-aware prefix and value-suffix factoring; 31–45 Cold/Fire/Lightning resistance 85→45; representative four-family added-damage exact query 96→88. Name fragments stay unfactored for round-trip |
 | STR-5 | Category threshold picks | Parked | Broad hand forms such as `[3-9]\d.*resi` or `.*att` intentionally match more than exact picks; needs an explicit category/threshold pick |
+| STR-6 | Tier representation and combined query optimizer | Done | Exact name/name-set picks for overlapping tiers; per-scope shortest query; cross-slot beam; final-query oracle; saved-pick migration |
 | DATA-1 | PoE2 jewels and socket/import/builder model | Parked | Normal/desecrated/crafted jewels; separate item slot/class |
 | DATA-2 | PoE2 Congealed Mist | Parked | After jewel/item-class work |
 | DATA-3 | PoE1 gems | MVP+1 | Copied gem text needs its own corpus/target-model review |
@@ -181,6 +202,21 @@ is the status source of truth.
   pick semantics for length. If users want them, add an explicit category
   threshold pick with its own match-set proof instead of silently widening
   normal picks.
+
+### Tier representation and combined optimization
+
+- **STR-6 (done).** Overlapping exact tiers use their affix name and
+  overlapping “or better” tiers use the exact name set; non-overlapping tiers
+  keep the shorter range/name. Name+min works for a single pick or All-of and
+  is hidden and rejected for multi-pick Any-of. `CompilePicksOptimized`
+  selects the shortest valid per-scope query. `Combine(... optimize: true)`
+  searches the top per-scope candidates across slots (exact enumeration for
+  small pastes, an eight-prefix beam for large ones). `CrossSlotOracle`
+  compares the final candidate against the standard composed query on
+  synthetic per-slot catalog items (every tier, plain and all-pick probes)
+  and rejects a mismatch before falling back. Saved default exact/up tier
+  ranges migrate to the current form on restore, preserving user min/max and
+  custom ranges. Evidence is in [`ACCEPTANCE.md`](ACCEPTANCE.md).
 
 ### Remaining mod-type scope
 
