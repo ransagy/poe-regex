@@ -230,7 +230,6 @@ public class QueryOptimizerTests
         ItemMatcher.Match(paste.Query, high, Engine.Syntax).Match.Should().BeTrue();
         ItemMatcher.Match(paste.Query, low, Engine.Syntax).Match.Should().BeFalse();
     }
-
     [Fact]
     public void CombinedPaste_KeepsOverlappingNameAndRangeGroups()
     {
@@ -260,4 +259,27 @@ public class QueryOptimizerTests
             "Adds 3 to 6 Physical Damage to Attacks",
         ], Engine.Syntax).Match.Should().BeFalse();
     }
+
+    [Fact]
+    public void FullCombined_DoesNotExceedTheStandardPaste()
+    {
+        var polished = PolishedOnGloves();
+        var bootsFamily = Family("Boots", "MovementVelocity");
+        var sprinter = Engine.BestTierPick(
+            bootsFamily, bootsFamily.Tiers.Single(t => t.Name == "Sprinter's"),
+            up: false, "Boots")!;
+        var slots = new (string Label, string ClassId, IEnumerable<WantedMod> Includes, bool MatchAll)[]
+        {
+            ("gloves", "Gloves", new[] { polished, new WantedMod("AddedFireDamage1") }, false),
+            ("boots", "Boots", new[] { sprinter }, false),
+            ("helmet", "Helmet", new[] { new WantedMod("ItemFoundRarityIncrease1") }, false),
+        };
+
+        var standard = Engine.Combine(slots, [], allowOverflow: true, optimize: false);
+        var optimized = Engine.Combine(slots, [], allowOverflow: true, optimize: true);
+
+        optimized.Query.Should().NotBeNullOrWhiteSpace();
+        optimized.Length.Should().BeLessThanOrEqualTo(standard.Length);
+    }
+
 }
