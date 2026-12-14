@@ -130,4 +130,57 @@ public class TierRepresentationTests
         ItemMatcher.Match(result.Query, polishedItem, Engine.Syntax).Match.Should().BeTrue();
         ItemMatcher.Match(result.Query, burnishedItem, Engine.Syntax).Match.Should().BeFalse();
     }
+
+    [Fact]
+    public void ExactNamePick_CanCarryAMinimum()
+    {
+        var family = Family("Body Armour", "IncreasedLife");
+        var virile = family.Tiers.Single(t => t.Name == "Virile");
+        var pick = Engine.BestTierPick(family, virile, up: false, "Body Armour");
+
+        pick.Should().NotBeNull();
+        pick!.IsNamePick.Should().BeTrue();
+        pick.RangeModIds.Should().NotBeNullOrEmpty();
+        Engine.CanApplyMin(pick, "Body Armour").Should().BeTrue();
+        Engine.TierRangeLabel(pick, virile, "Body Armour").Should().BeNull();
+
+        var withMin = pick with { MinValue = 125 };
+        var query = Engine.CompilePicks([withMin], [], matchAll: false, itemClass: "Body Armour").Query;
+        query.Should().Contain("\"Virile\"");
+
+        var high = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+130 to maximum Life",
+        };
+        var low = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+120(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(query, high, Engine.Syntax).Match.Should().BeTrue();
+        ItemMatcher.Match(query, low, Engine.Syntax).Match.Should().BeFalse();
+    }
+
+    [Fact]
+    public void NameRange_Minimum_WorksForSinglePickAndAllOf_NotMultiAnyOf()
+    {
+        var family = Family("Body Armour", "IncreasedLife");
+        var virile = family.Tiers.Single(t => t.Name == "Virile");
+        var pick = Engine.BestTierPick(family, virile, up: false, "Body Armour")!;
+
+        var state = new WorkbenchState();
+        state.AddInclude("body", pick);
+        state.AddInclude("body", new WantedMod("Strength1"));
+
+        state.SetRange("body", pick, 125, null)
+            .Should().BeFalse("a multi-pick any-of cannot express name AND range");
+
+        state.SetMatchAll("body", true);
+        state.SetRange("body", pick, 125, null).Should().BeTrue();
+        state.CriteriaFor("body").Included
+            .Single(p => p.SamePick(pick)).MinValue.Should().Be(125);
+    }
 }

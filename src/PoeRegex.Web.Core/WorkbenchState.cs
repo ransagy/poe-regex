@@ -108,6 +108,20 @@ public sealed record WantedMod(
                 new PoeRegex.Core.ModifierRequirement(id, MinValue, MaxValue: MaxValue));
         return [new PoeRegex.Core.ModifierRequirement(ModId, MinValue, MaxValue: MaxValue)];
     }
+
+    /// <summary>
+    /// The numeric range that must be ANDed with a name pick's names when the
+    /// user sets a min/max. A query cannot express one name alternative with
+    /// an internal AND in every any-of context; callers must place this in a
+    /// separate required group (single pick or all-of).
+    /// </summary>
+    public PoeRegex.Core.ModifierRequirement? NameRangeRequirement() =>
+        IsNamePick &&
+        RangeModIds is { Count: > 0 } &&
+        (MinValue is not null || MaxValue is not null)
+            ? new PoeRegex.Core.ModifierRequirement(
+                ModId, MinValue, MaxValue: MaxValue, RangeModIds: RangeModIds)
+            : null;
 }
 
 /// <summary>Search criteria for one slot (or the global scope): base class + wanted/unwanted mods.</summary>
@@ -533,7 +547,7 @@ public sealed class WorkbenchState
         if (crit.MatchAll != before) Notify();
     }
 
-    /// <summary>Sets or clears a plain pick's minimum value in place, so the pick keeps its position.</summary>
+    /// <summary>Sets or clears a plain or name+range pick's minimum value in place, so the pick keeps its position.</summary>
     public bool SetMinValue(string? slot, WantedMod pick, double? minValue, int? variant = null)
     {
         var list = CriteriaFor(slot, variant).Included;
@@ -541,7 +555,7 @@ public sealed class WorkbenchState
         return SetRange(slot, pick, minValue, i >= 0 ? list[i].MaxValue : pick.MaxValue, variant);
     }
 
-    /// <summary>Sets or clears a plain/range pick's numeric filter in place.</summary>
+    /// <summary>Sets or clears a plain/range/name+range pick's numeric filter in place.</summary>
     public bool SetRange(string? slot, WantedMod pick, double? minValue, double? maxValue, int? variant = null)
     {
         if (minValue is { } min && !WantedMod.IsValidMinValue(min)) minValue = null;
@@ -550,9 +564,13 @@ public sealed class WorkbenchState
         // swapping what the user typed.
         if (minValue is { } lo && maxValue is { } hi && lo > hi)
             minValue = maxValue = null;
-        var list = CriteriaFor(slot, variant).Included;
+        var crit = CriteriaFor(slot, variant);
+        var list = crit.Included;
         var i = list.FindIndex(m => m.SamePick(pick));
-        if (i < 0 || list[i].IsNamePick ||
+        var nameRangeUnsupported = i >= 0 && list[i].IsNamePick &&
+            (list[i].RangeModIds is not { Count: > 0 } ||
+             (!crit.MatchAll && list.Count > 1));
+        if (i < 0 || nameRangeUnsupported ||
             (list[i].MinValue == minValue && list[i].MaxValue == maxValue))
             return false;
         list[i] = list[i] with { MinValue = minValue, MaxValue = maxValue };

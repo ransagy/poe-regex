@@ -432,15 +432,49 @@ public sealed class EngineService
     /// <summary>Compiles picks the way a slot asks for them: one any-of block, or one block per pick when every pick is required.</summary>
     public CompileResult CompilePicks(
         IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
-        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null) =>
-        Compile(
-            matchAll ? [] : picks.SelectMany(m => m.Requirements()),
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null)
+    {
+        var included = new List<ModifierRequirement>();
+        var requiredGroups = new List<IReadOnlyList<ModifierRequirement>>();
+        if (matchAll)
+        {
+            foreach (var pick in picks)
+            {
+                if (pick.NameRangeRequirement() is { } nameRange)
+                {
+                    requiredGroups.Add(pick.Requirements().ToList());
+                    requiredGroups.Add([nameRange]);
+                }
+                else
+                {
+                    requiredGroups.Add(pick.Requirements().ToList());
+                }
+            }
+        }
+        else if (picks.Count == 1 && picks[0].NameRangeRequirement() is { } singleNameRange)
+        {
+            // A single pick has no competing any-of alternative, so the name
+            // and its numeric filter can be two required blocks.
+            requiredGroups.Add(picks[0].Requirements().ToList());
+            requiredGroups.Add([singleNameRange]);
+        }
+        else
+        {
+            included.AddRange(picks.SelectMany(m => m.Requirements()));
+            // A name+range in a multi-pick any-of cannot be expressed as one
+            // game-search block; state validation prevents it. Keep the names
+            // here rather than emitting an OR that silently drops the filter.
+        }
+
+        return Compile(
+            included,
             excludes.Select(ExclusionRequirement),
             itemClass: itemClass,
             keywords: externalIncludes,
             allowOverflow: true,
-            requiredGroups: matchAll ? picks.Select(m => m.Requirements()) : null,
+            requiredGroups: requiredGroups.Count > 0 ? requiredGroups : null,
             classScope: classScope);
+    }
 
     /// <summary>
     /// Workbench exclusions are usually catalog mod ids, but a guide import can
@@ -492,6 +526,15 @@ public sealed class EngineService
     public bool CanApplyMin(WantedMod pick, string? itemClass)
     {
         if (!MayAcceptMin(pick)) return false;
+        if (pick.IsNamePick)
+        {
+            var nameKey = "name\u0001" + pick.ModId + "\u0001" +
+                          string.Join("\u0001", pick.Names ?? []) + "\u0001" +
+                          string.Join("\u0001", pick.RangeModIds ?? []);
+            return _minCapable.GetOrAdd(
+                (nameKey, itemClass),
+                _ => MinCapability.Probe(_compiler, FindMod, pick, itemClass));
+        }
         var key = FragmentTable.MinCapableKey(pick.ModId, pick.VariantModIds);
         if (_corpus.IsPrecomputedMinCapable(itemClass, key)) return true;
         return _minCapable.GetOrAdd(
@@ -502,11 +545,12 @@ public sealed class EngineService
     /// <summary>
     /// Exact capability from the shipped table, or null when the key is not
     /// present (stale/older table) so the caller can fall back to the probe.
-    /// Name picks are known-false without consulting the table.
+    /// Name-plus-range picks always fall back to the live probe.
     /// </summary>
     public bool? PrecomputedMinCapability(WantedMod pick, string? itemClass)
     {
         if (!MayAcceptMin(pick)) return false;
+        if (pick.IsNamePick) return null;
         var key = FragmentTable.MinCapableKey(pick.ModId, pick.VariantModIds);
         return _corpus.IsPrecomputedMinCapable(itemClass, key) ? true : null;
     }
@@ -580,7 +624,7 @@ public sealed class EngineService
 
     private IReadOnlyList<string> ComputePickTerms(WantedMod pick, string? cls)
     {
-        var result = Compile(pick.Requirements(), [], itemClass: cls, allowOverflow: true);
+        var result = CompilePicks([pick], [], matchAll: false, itemClass: cls);
         var terms = Explainer.Tokenize(result.Query, Syntax)
             .Where(token => !token.Excluded)
             .Select(token => token.Phrase)
@@ -654,7 +698,8 @@ public sealed class EngineService
     /// </summary>
     public NumericSpan? NumericRange(WantedMod pick, string? itemClass)
     {
-        if (pick.IsNamePick || pick.IsRawText) return null;
+        if (pick.IsRawText) return null;
+        if (pick.IsNamePick && pick.RangeModIds is not { Count: > 0 }) return null;
         var ids = pick.RangeModIds is { Count: > 0 } rangeIds
             ? rangeIds
             : pick.VariantModIds is { Count: > 0 } variantIds
@@ -712,7 +757,8 @@ public sealed class EngineService
         // the name set is the exact representation.
         if (up)
         {
-            var upNamePick = new WantedMod(tier.Anchor.Id, fam.NamesFrom(tier));
+            var upNamePick = new WantedMod(
+                tier.Anchor.Id, fam.NamesFrom(tier), RangeModIds: rangePick.RangeModIds);
             var upNameTerms = PickTerms(upNamePick, cls);
             if (upNameTerms.Count == 0) return rangePick;
             if (!TierRangeIsExact(fam, tier, cls, up: true)) return upNamePick;
@@ -721,7 +767,8 @@ public sealed class EngineService
             return upRangeCost <= upNameCost ? rangePick : upNamePick;
         }
 
-        var namePick = new WantedMod(tier.Anchor.Id, [tier.Name]);
+        var namePick = new WantedMod(
+            tier.Anchor.Id, [tier.Name], RangeModIds: rangePick.RangeModIds);
         var nameTerms = PickTerms(namePick, cls);
         if (nameTerms.Count == 0) return rangePick;
 
@@ -822,6 +869,9 @@ public sealed class EngineService
         WantedMod pick, ModTier tier, string? cls, ModFamily? family = null)
     {
         if (!pick.IsTierRange) return null;
+        // Name picks carry the range ids only to enforce an optional min/max;
+        // their tier label stays the affix name.
+        if (pick.IsNamePick) return null;
         var span = NumericRange(pick, cls);
         var min = pick.MinValue ?? span?.Min ?? tier.ValueRange?.Min;
         var max = pick.MaxValue ?? span?.Max ?? tier.ValueRange?.Max;

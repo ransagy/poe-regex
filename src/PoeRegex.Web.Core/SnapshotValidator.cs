@@ -51,6 +51,10 @@ public static class SnapshotValidator
         && (classless ? crit.ClassId is not null : IsText(crit.ClassId))
         && crit.Included is { Count: <= MaxPicks } && crit.Included.All(IsValid)
         && crit.Excluded is { Count: <= MaxPicks } && crit.Excluded.All(IsText)
+        && (crit.MatchAll || !crit.Included.Any(pick =>
+            pick.IsNamePick &&
+            pick.RangeModIds is { Count: > 0 } &&
+            (pick.MinValue is not null || pick.MaxValue is not null)))
         && IsValid(crit.ClassScope);
 
     private static bool IsValid(ClassScope? scope) =>
@@ -65,9 +69,12 @@ public static class SnapshotValidator
         && IsTextList(pick.Names) && IsTextList(pick.VariantModIds)
         && (pick.RangeModIds is null ||
             (pick.RangeModIds.Count <= MaxRangeModIds && pick.RangeModIds.All(IsText)))
-        && !(pick.IsNamePick && pick.RangeModIds is { Count: > 0 })
-        && (pick.MinValue is not { } min || (!pick.IsNamePick && WantedMod.IsValidMinValue(min)))
-        && (pick.MaxValue is not { } max || (!pick.IsNamePick && WantedMod.IsValidMaxValue(max)))
+        && (pick.MinValue is not { } min ||
+            ((!pick.IsNamePick || pick.RangeModIds is { Count: > 0 }) &&
+             WantedMod.IsValidMinValue(min)))
+        && (pick.MaxValue is not { } max ||
+            ((!pick.IsNamePick || pick.RangeModIds is { Count: > 0 }) &&
+             WantedMod.IsValidMaxValue(max)))
         && (pick.MinValue is not { } lo || pick.MaxValue is not { } hi || lo <= hi);
 
     private static bool IsTextList(IReadOnlyList<string>? list) =>

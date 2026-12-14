@@ -286,6 +286,9 @@
                             : Engine.NumericRange(inc, cls) is { IsRanged: true } span
                                 ? span
                                 : null;
+                    var nameRangeBlocked = inc.IsNamePick && inc.RangeModIds is { Count: > 0 } &&
+                        !crit.MatchAll && crit.Included.Count > 1;
+                    if (nameRangeBlocked) numeric = null;
                     // The natural bound is the stat's own span; clearing it
                     // changes nothing by design, so it is not a fallback.
                     var minIgnored = inc.MinValue is { } minValue && frag is not null &&
@@ -343,6 +346,10 @@
                             @if (rangeUnavailable)
                             {
                                 <span class="bd-detail bd-warn">tier names (no safe range)</span>
+                            }
+                            @if (nameRangeBlocked)
+                            {
+                                <span class="bd-detail bd-warn" title="A name pick with a min/max needs a single pick or All of; Any of cannot express name AND range.">exact name + min needs All of or one pick</span>
                             }
                             @if (numeric is not null && (minIgnored || maxIgnored))
                             {
@@ -672,6 +679,7 @@
         // user actually filters; the first min/max entry converts it to the
         // equivalent range pick in place.
         if (pick.IsNamePick && pick.Names is { Count: 1 } &&
+            pick.RangeModIds is not { Count: > 0 } &&
             family is not null && tier is { IsRanged: true })
         {
             var rangePick = Engine.TierRangePick(family, tier, up: false);
