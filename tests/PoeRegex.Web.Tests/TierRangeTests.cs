@@ -116,18 +116,26 @@ public class TierRangeTests
     }
 
     [Fact]
-    public void BodyLife_ExactAndUpTiers_UseTheRange()
+    public void BodyLife_ExactUsesShortName_UpUsesRange()
     {
         var fam = Family("Body Armour", "IncreasedLife");
         var tier = fam.Tiers.Single(t => t.Name == "Virile");
 
         var exact = Engine.BestTierPick(fam, tier, up: false, cls: "Body Armour");
         exact.Should().NotBeNull();
-        exact!.IsTierRange.Should().BeTrue(
-            "the family covers multiple values, so exact tiers use the range form");
-        exact.MinValue.Should().Be(120);
-        exact.MaxValue.Should().Be(139);
-        Engine.TierRangeLabel(exact, tier, "Body Armour")
+        exact!.IsNamePick.Should().BeTrue(
+            "the exact tier name is shorter than the full range fragment");
+        exact.Names.Should().Equal(["Virile"]);
+        exact.MinValue.Should().BeNull();
+        exact.MaxValue.Should().BeNull();
+        Engine.TierRangeLabel(exact, tier, "Body Armour").Should().BeNull();
+
+        var exactRange = Engine.TierRangePick(fam, tier, up: false);
+        exactRange.Should().NotBeNull();
+        exactRange!.IsTierRange.Should().BeTrue();
+        exactRange.MinValue.Should().Be(120);
+        exactRange.MaxValue.Should().Be(139);
+        Engine.TierRangeLabel(exactRange, tier, "Body Armour")
             .Should().Be("+120–139 to maximum Life");
 
         var up = Engine.BestTierPick(fam, tier, up: true, cls: "Body Armour");

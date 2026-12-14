@@ -31,6 +31,7 @@ public sealed class EngineService
     private ConcurrentDictionary<string, Lazy<CompileResult>> _compileCache = new(StringComparer.Ordinal);
     private ConcurrentDictionary<string, Lazy<MultiPasteResult>> _combineCache = new(StringComparer.Ordinal);
     private ConcurrentDictionary<(WantedMod Pick, string? Class), Lazy<IReadOnlyList<ValueInterval>>> _pickIntervals = new();
+    private readonly ConcurrentDictionary<(string Family, string Tier, string? Class), bool> _tierRangeExact = new();
     private ConcurrentDictionary<(string ModId, string? Class), Lazy<ModFamily?>> _familyByMod = new();
     private PasteComposer _pasteComposer = null!;
     private volatile IReadOnlyList<ItemClassEntry>? _playableClasses;
@@ -691,10 +692,10 @@ public sealed class EngineService
     }
 
     /// <summary>
-    /// Tier-up and multi-value exact tiers are range-first when a safe range
-    /// exists; a single-value family keeps the shorter affix-name form.
-    /// Returns null when the caller should use its fallback
-    /// (desecrated/implicit/union tiers).
+    /// Tier-up uses the range form. An exact tier uses the shorter of a safe
+    /// range and its affix name; when the roll span overlaps another tier the
+    /// name is the only exact representation. Returns null when the caller
+    /// should use its fallback (desecrated/implicit/union tiers).
     /// </summary>
     public WantedMod? BestTierPick(ModFamily fam, ModTier tier, bool up, string? cls)
     {
@@ -705,34 +706,49 @@ public sealed class EngineService
         if (rangePick is null) return null;
         var rangeTerms = PickTerms(rangePick, cls);
         if (rangeTerms.Count == 0) return null;
-        // Multi-value families are range-first for exact and up tiers: the
-        // representation is predictable, min/max is available, and the
-        // exact pick matches the "or better" form. A single-value family
-        // (+1 Skills, one fixed tier) keeps the shorter name form.
-        if (up || HasMultipleValues(fam)) return rangePick;
+
+        // The range form is intentionally the tier-or-better representation
+        // for ">=" actions; Phase 1 only makes exact tier picks precise.
+        if (up) return rangePick;
+
         var namePick = new WantedMod(tier.Anchor.Id, [tier.Name]);
         var nameTerms = PickTerms(namePick, cls);
         if (nameTerms.Count == 0) return rangePick;
+
+        // A numeric range that covers a roll span shared with another tier
+        // cannot distinguish the two affixes: the tier names are the only
+        // exact discriminator. Use the name for that exact tier.
+        if (!TierRangeIsExact(fam, tier, cls)) return namePick;
+
         var rangeCost = string.Join("|", rangeTerms).Length;
         var nameCost = string.Join("|", nameTerms).Length;
         return rangeCost <= nameCost ? rangePick : namePick;
     }
 
     /// <summary>
-    /// True when the family can produce more than one numeric value. Such a
-    /// family uses the range form even for an exact tier, so individual
-    /// movement-speed/life tiers match the "or better" representation.
+    /// True only when an exact tier's roll span does not overlap any other
+    /// tier in the family. If a tier has no safe numeric span, the name form
+    /// is safer than a range that may match a neighbouring affix.
     /// </summary>
-    private static bool HasMultipleValues(ModFamily fam)
+    private bool TierRangeIsExact(ModFamily fam, ModTier tier, string? cls)
     {
-        var values = new HashSet<double>();
-        foreach (var tier in fam.Tiers)
+        var key = (fam.Key, tier.MergeKey, cls);
+        return _tierRangeExact.GetOrAdd(key, _ =>
         {
-            if (tier.ValueRange is not { } range) continue;
-            if (range.Max > range.Min) return true;
-            if (range.Min != 0) values.Add(range.Min);
-        }
-        return values.Count > 1;
+            if (tier.ValueRange is not { } span) return false;
+            foreach (var other in fam.Tiers)
+            {
+                if (ReferenceEquals(other, tier) ||
+                    (string.Equals(other.Anchor.Id, tier.Anchor.Id, StringComparison.Ordinal) &&
+                     string.Equals(other.Name, tier.Name, StringComparison.Ordinal)))
+                    continue;
+                if (other.ValueRange is not { } otherSpan) return false;
+                if (span.Min <= otherSpan.Max + 1e-9 &&
+                    otherSpan.Min <= span.Max + 1e-9)
+                    return false;
+            }
+            return true;
+        });
     }
 
     /// <summary>The one combined range pick for a tier action.</summary>
