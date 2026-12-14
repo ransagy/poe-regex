@@ -31,7 +31,7 @@ public sealed class EngineService
     private ConcurrentDictionary<string, Lazy<CompileResult>> _compileCache = new(StringComparer.Ordinal);
     private ConcurrentDictionary<string, Lazy<MultiPasteResult>> _combineCache = new(StringComparer.Ordinal);
     private ConcurrentDictionary<(WantedMod Pick, string? Class), Lazy<IReadOnlyList<ValueInterval>>> _pickIntervals = new();
-    private readonly ConcurrentDictionary<(string Family, string Tier, string? Class), bool> _tierRangeExact = new();
+    private readonly ConcurrentDictionary<(string Family, string Tier, string? Class, bool Up), bool> _tierRangeExact = new();
     private ConcurrentDictionary<(string ModId, string? Class), Lazy<ModFamily?>> _familyByMod = new();
     private PasteComposer _pasteComposer = null!;
     private volatile IReadOnlyList<ItemClassEntry>? _playableClasses;
@@ -707,9 +707,19 @@ public sealed class EngineService
         var rangeTerms = PickTerms(rangePick, cls);
         if (rangeTerms.Count == 0) return null;
 
-        // The range form is intentionally the tier-or-better representation
-        // for ">=" actions; Phase 1 only makes exact tier picks precise.
-        if (up) return rangePick;
+        // A tier-or-better range is only safe when it cannot also match a
+        // worse tier. If a worse tier's roll span overlaps the covered range,
+        // the name set is the exact representation.
+        if (up)
+        {
+            var upNamePick = new WantedMod(tier.Anchor.Id, fam.NamesFrom(tier));
+            var upNameTerms = PickTerms(upNamePick, cls);
+            if (upNameTerms.Count == 0) return rangePick;
+            if (!TierRangeIsExact(fam, tier, cls, up: true)) return upNamePick;
+            var upRangeCost = string.Join("|", rangeTerms).Length;
+            var upNameCost = string.Join("|", upNameTerms).Length;
+            return upRangeCost <= upNameCost ? rangePick : upNamePick;
+        }
 
         var namePick = new WantedMod(tier.Anchor.Id, [tier.Name]);
         var nameTerms = PickTerms(namePick, cls);
@@ -718,7 +728,7 @@ public sealed class EngineService
         // A numeric range that covers a roll span shared with another tier
         // cannot distinguish the two affixes: the tier names are the only
         // exact discriminator. Use the name for that exact tier.
-        if (!TierRangeIsExact(fam, tier, cls)) return namePick;
+        if (!TierRangeIsExact(fam, tier, cls, up: false)) return namePick;
 
         var rangeCost = string.Join("|", rangeTerms).Length;
         var nameCost = string.Join("|", nameTerms).Length;
@@ -730,11 +740,28 @@ public sealed class EngineService
     /// tier in the family. If a tier has no safe numeric span, the name form
     /// is safer than a range that may match a neighbouring affix.
     /// </summary>
-    private bool TierRangeIsExact(ModFamily fam, ModTier tier, string? cls)
+    private bool TierRangeIsExact(ModFamily fam, ModTier tier, string? cls, bool up)
     {
-        var key = (fam.Key, tier.MergeKey, cls);
+        var key = (fam.Key, tier.MergeKey, cls, up);
         return _tierRangeExact.GetOrAdd(key, _ =>
         {
+            if (up)
+            {
+                var range = TierRangePick(fam, tier, up: true);
+                if (range?.MinValue is not { } upMin ||
+                    range.MaxValue is not { } upMax)
+                    return false;
+                foreach (var other in fam.Tiers)
+                {
+                    if (other.RequiredLevel >= tier.RequiredLevel) continue;
+                    if (other.ValueRange is not { } worseSpan) return false;
+                    if (upMin <= worseSpan.Max + 1e-9 &&
+                        worseSpan.Min <= upMax + 1e-9)
+                        return false;
+                }
+                return true;
+            }
+
             if (tier.ValueRange is not { } span) return false;
             foreach (var other in fam.Tiers)
             {

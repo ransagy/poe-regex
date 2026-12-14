@@ -65,14 +65,41 @@ public class TierRepresentationTests
     }
 
     [Fact]
-    public void TierOrBetter_KeepsTheRangeFormForNow()
+    public void TierOrBetter_UsesNameSetWhenRangeWouldMatchAWorseTier()
     {
         var family = Family("Gloves", "PhysicalDamage");
         var polished = family.Tiers.Single(t => t.Name == "Polished");
         var pick = Engine.BestTierPick(family, polished, up: true, "Gloves");
 
         pick.Should().NotBeNull();
-        pick!.IsTierRange.Should().BeTrue();
+        pick!.IsNamePick.Should().BeTrue();
+        pick.Names.Should().Contain("Polished");
+        pick.Names.Should().NotContain("Burnished");
+
+        var query = Engine.CompilePicks([pick], [], matchAll: false, itemClass: "Gloves").Query;
+        var burnishedItem = new[]
+        {
+            "Item Class: Gloves",
+            "{ Prefix Modifier \"Burnished\" (Tier: 2) — Physical, Attack }",
+            "Adds 3(2-3) to 6(4-6) Physical Damage to Attacks",
+        };
+        var polishedItem = new[]
+        {
+            "Item Class: Gloves",
+            "{ Prefix Modifier \"Polished\" (Tier: 3) — Physical, Attack }",
+            "Adds 4(2-4) to 8(5-8) Physical Damage to Attacks",
+        };
+        var honedItem = new[]
+        {
+            "Item Class: Gloves",
+            "{ Prefix Modifier \"Honed\" (Tier: 4) — Physical, Attack }",
+            "Adds 6(4-6) to 11(8-11) Physical Damage to Attacks",
+        };
+
+        ItemMatcher.Match(query, polishedItem, Engine.Syntax).Match.Should().BeTrue();
+        ItemMatcher.Match(query, honedItem, Engine.Syntax).Match.Should().BeTrue();
+        ItemMatcher.Match(query, burnishedItem, Engine.Syntax).Match
+            .Should().BeFalse("Burnished is worse than Polished");
     }
 
     [Fact]
