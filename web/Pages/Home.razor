@@ -301,6 +301,7 @@
                     id => Engine.FindMod(id) is not null,
                     Engine.IsKnownExclusion,
                     Engine.HasClass);
+                SavedPickMigration.Migrate(State, Engine);
                 if (removed.Count > 0)
                 {
                     _notice = RetiredNotice(removed.Count);
@@ -406,6 +407,7 @@
                 id => Engine.FindMod(id) is not null,
                 Engine.IsKnownExclusion,
                 Engine.HasClass);
+            SavedPickMigration.Migrate(State, Engine);
             // Persist before announcing the handoff so another tab cannot
             // reload into the previous workbench.
             await Persistence.SaveAsync(WorkbenchSnapshot.Capture(State, Games.Current), Games.Current);

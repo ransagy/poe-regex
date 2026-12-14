@@ -186,6 +186,7 @@
             id => Engine.FindMod(id) is not null,
             Engine.IsKnownExclusion,
             Engine.HasClass);
+        SavedPickMigration.Migrate(State, Engine);
         _undo = new UndoStep($"Loaded “{savedPick.Name}”.", _savedPicks.ToList(), before);
         _loadNotice = removed.Count == 0
             ? null
@@ -211,6 +212,7 @@
                 id => Engine.FindMod(id) is not null,
                 Engine.IsKnownExclusion,
                 Engine.HasClass);
+        SavedPickMigration.Migrate(State, Engine);
         _savedPicks = _undo.SavedPicks;
         await Persistence.SaveSavedPicksAsync(_savedPicks, Games.Current);
         if (!_disposed) _undo = null;

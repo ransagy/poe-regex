@@ -398,6 +398,7 @@
             id => Engine.FindMod(id) is not null,
             Engine.IsKnownExclusion,
             Engine.HasClass);
+        SavedPickMigration.Migrate(preview, Engine);
         result.ApplyTo(preview);
         _previewState = preview;
         _previewModel = new SearchModel(Engine, preview);
