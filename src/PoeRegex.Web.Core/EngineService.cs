@@ -1649,16 +1649,40 @@ public sealed class EngineService
         foreach (var list in choices)
             product = Math.Min(512, product * list.Count);
 
+        var oracle = new Lazy<CrossSlotOracle>(() => CrossSlotOracle.Build(
+            this, slotList.Select(s => (s.Label, s.ClassId, (IReadOnlyList<WantedMod>)s.Includes, s.MatchAll))));
+
+        // Shortest first, but only accept a candidate the final-query oracle
+        // can prove equivalent to the standard composed query on every probe.
+        // The standard query is always the fallback.
+        MultiPasteResult SelectBest(IEnumerable<MultiPasteResult> candidates)
+        {
+            var ranked = candidates
+                .Where(candidate => candidate.Query.Length > 0 &&
+                                    candidate.Length < current.Length)
+                .GroupBy(candidate => candidate.Query, StringComparer.Ordinal)
+                .Select(group => group.First())
+                .OrderBy(candidate => candidate.Length)
+                .ThenBy(candidate => candidate.Query, StringComparer.Ordinal);
+            foreach (var candidate in ranked)
+            {
+                if (oracle.Value.Equivalent(current.Query, candidate.Query))
+                    return candidate;
+            }
+            return current;
+        }
+
         if (product <= 256)
         {
+            var results = new Dictionary<string, MultiPasteResult>(StringComparer.Ordinal);
             var combo = new List<PasteSlotCriterion>(choices.Count);
-            var best = current;
             void Visit(int index)
             {
                 if (index == choices.Count)
                 {
                     var result = Compose(combo);
-                    if (result.Length < best.Length) best = result;
+                    if (result.Query.Length > 0 && result.Length < current.Length)
+                        results.TryAdd(result.Query, result);
                     return;
                 }
                 foreach (var candidate in choices[index])
@@ -1669,7 +1693,7 @@ public sealed class EngineService
                 }
             }
             Visit(0);
-            return best;
+            return SelectBest(results.Values);
         }
 
         // Large paste: keep the best eight partial compositions at each slot.
@@ -1697,11 +1721,7 @@ public sealed class EngineService
                 .Take(8)
                 .ToList();
         }
-        var bestBeam = beam
-            .OrderBy(x => x.Item2.Length)
-            .ThenBy(x => x.Item2.Query, StringComparer.Ordinal)
-            .FirstOrDefault();
-        return bestBeam.Item2 ?? current;
+        return SelectBest(beam.Select(x => x.Item2));
     }
 
 
