@@ -1,14 +1,14 @@
 # PoE2 1.0 data prep
 
-_Last checked: 2026-12-11._
+_Last checked: 2026-12-15._
 
-ExileData now publishes the full `1.0.0.2` PoE2 export; RePoE is still on
-`0.5.5.10`. The catalog is built from ExileData 1.0.0.2 and can move back to
-RePoE when that export catches up.
+ExileData publishes the `1.0.0.4.3` PoE2 export; RePoE now also publishes
+`1.0.0.4.3`. The catalog remains on ExileData for PoE2; moving back to RePoE
+would be a separate source decision.
 
 ## Current build
 
-The 1.0.0.2 catalog has 27 playable classes and 2,393 mods. The exact table
+The 1.0.0.4.3 catalog has 27 playable classes and 2,393 mods. The exact table
 has 823 global patterns, 27 classes, 3,315 class fragments, and 0 unresolved
 scopes; the matrix proof covers 4,708 scopes. The four graduated classes have
 the expected mod coverage; Claw, Flail, One Hand Axe, and Two Hand Axe have
@@ -16,19 +16,46 @@ zero in-game mods. The vendor corpus has 34 classes and 139,207 lines. The
 four shield classes and Buckler share the shield augment family as described
 below.
 
-1.0.0.2 is a corrective export. Freeze Buildup, Flammability Magnitude, and
+1.0.0.2 was a corrective export. Freeze Buildup, Flammability Magnitude, and
 chance to Shock no longer carry the bogus `default` spawn tag: those nine
 normal mods now apply only to Wands and Staves. The Talisman Flammability
 implicit and the Soul Core of Tzamoto Freeze augment become visible on the
 classes that previously relied on the over-broad normal families, adding two
 catalog mods.
 
+1.0.0.3.3 was a metadata-only export. Against 1.0.0.2, only `mods.min.json`
+and `stat_translations/stat_descriptions.min.json` changed. `mods.min.json`
+adds zero-weight `shield` and `focus` spawn tags to three conqueror
+body-armour mods; that domain is excluded from the gear catalog, so no
+catalog rows move. `stat_descriptions.min.json` adds `trade_stats` metadata
+to 42 entries with no English-string changes. The other seven builder inputs
+are byte-identical. The catalog and exact table are unchanged apart from
+`dataVersion`; the regenerated table keeps the same fragments, class scopes,
+range plans, and counts. The matching-table min-capability pass drops six
+stale class-scope marks (the increased Chaos Damage family on five weapon
+classes and a Ring chaos-conversion augment) that the live probe rejects; no
+fragments or counts move.
+
+1.0.0.4.3 is the 1.0.0b Hotfix 2 export (ExileData generated
+2026-12-15T07:22:55Z). Against 1.0.0.3.3, four of the nine builder inputs
+changed: `mods.min.json`, `mods_by_base.min.json`,
+`stat_translations/stat_descriptions.min.json`, and
+`stat_value_handlers.min.json`; the other five are byte-identical. The rebuilt
+catalog, vendor corpus, exact table, min-capability precompute, and proof are
+unchanged apart from `dataVersion` and generation metadata: 2,393 mods,
+139,207 corpus lines, 823 global patterns, 3,315 class fragments, 6,139 range
+fragments, 848 tier plans, and 4,708/4,708 proven scopes with 0 shorter
+candidates. The stability pass keeps every 1.0.0.3.3 fragment.
+
 ## Sources
 
-- Patch notes: <https://pathofexile2.com/community/post/683>
+- Patch notes: 1.0.0b (2026-12-14)
+  <https://pathofexile2.com/community/post/8442>, 1.0.0b Hotfix (2026-12-15)
+  <https://pathofexile2.com/community/post/8957>, and 1.0.0b Hotfix 2
+  (2026-12-15) <https://pathofexile2.com/community/post/9380>
 - Full Release Item Filter Information:
   <https://pathofexile2.com/news/1420>
-- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.2/>
+- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.4.3/>
 - Passive tree export 1.0.0:
   <https://github.com/grindinggear/poe2-skilltree-export/releases/tag/1.0.0>
 - RePoE PoE2 export: <https://repoe-fork.github.io/poe2/>
@@ -103,8 +130,10 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 - Query import fails closed for a few 1.0 range forms that are not in the plain
   unfactored reverse table yet, including the Thorns range family. The importer
   reports a diagnostic instead of broadening the query.
-- The `MinCapable` precompute was regenerated with an in-tier probe, so normal
-  tiers keep their min-value control; verify it in the final table.
+- The `MinCapable` precompute is probed with an in-tier probe against the
+  complete new table (fragments plus tier ranges/plans) in the same
+  `matrix-table` pass, so normal tiers keep their min-value control and the
+  precompute matches the browser fallback. Verify it in the final table.
 
 ## Refresh checklist
 
@@ -112,7 +141,7 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 
    ```sh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch \
-     --source exiledata --version 1.0.0.2 --refresh
+     --source exiledata --version 1.0.0.4.3 --refresh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit \
      --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```
