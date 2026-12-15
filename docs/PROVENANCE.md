@@ -114,16 +114,16 @@ hash separately. To refresh after a league patch, run the game-specific fetch
 and build, then commit the regenerated catalogs:
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- fetch
-dotnet run --project tools/PoeRegex.Data.Build -- build
-dotnet run --project tools/PoeRegex.Data.Build -- corpus
-dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- corpus
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-solve --from-scratch
 
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-fetch \
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-fetch \
   --source repoe --refresh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-build
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-matrix --from-scratch
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-shortest
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-matrix --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-status --check --check-shortest
 ```
 
 ## Stat-text rendering

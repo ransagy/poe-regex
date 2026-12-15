@@ -75,11 +75,11 @@ PoE1 builder does not use it because PoE1 mods already carry rendered text.
 ### ExileData
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-fetch \
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-fetch \
   --source exiledata --version 3.30.0.2 --refresh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-build
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-matrix --from-scratch
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-shortest
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-matrix --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-status --check --check-shortest
 ```
 
 `poe1-fetch` downloads the four builder inputs from the immutable patch
@@ -89,10 +89,10 @@ address, checks each SHA-256 against ExileData's `manifest.json`, and writes
 ### RePoE
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-fetch --source repoe --refresh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-build
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-matrix --from-scratch
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-shortest
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-fetch --source repoe --refresh
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-matrix --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-status --check --check-shortest
 ```
 
 The RePoE fetch pins all seven used inputs and records the version string from
@@ -102,7 +102,7 @@ them; the other three are stat and translation references.
 ## Compare two sources
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-compare \
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-compare \
   --left data/catalogs/poe1.catalog.json \
   --right /tmp/opencode/repoe/poe1.catalog.json \
   --left-vendor data/catalogs/poe1.vendor-corpus.json \
@@ -132,7 +132,7 @@ Use this procedure when switching sources:
    artifacts:
 
    ```sh
-   dotnet run --project tools/PoeRegex.Data.Build -- poe1-build \
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build \
      --catalog /tmp/opencode/repoe/poe1.catalog.json \
      --vendor /tmp/opencode/repoe/poe1.vendor-corpus.json
    ```

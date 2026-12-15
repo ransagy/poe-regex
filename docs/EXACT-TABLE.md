@@ -123,7 +123,8 @@ claim about arbitrary regexes outside that grammar.
 The shipped table is a stability pass over the previous table:
 
 ```bash
-dotnet ... matrix-solve --prefer <previous-fragments> --jobs 2 --timeout 60
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- \
+  matrix-solve --prefer <previous-fragments> --timeout 60
 ```
 
 ```text
