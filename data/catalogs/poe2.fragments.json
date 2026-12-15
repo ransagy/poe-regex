@@ -1,6 +1,6 @@
 {
   "Game": "poe2",
-  "DataVersion": "1.0.0.3.3",
+  "DataVersion": "1.0.0.4.3",
   "TargetModel": "advanced-ranges-v1",
   "Global": {
     "Invocated Spells deal \u0001% more Damage": "vo.\u002Bor",
