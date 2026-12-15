@@ -303,14 +303,16 @@ poe-regex generate --class Ring --include "to maximum Life" --json
 ## 12. Data rebuilds
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- fetch
-dotnet run --project tools/PoeRegex.Data.Build -- build
-dotnet run --project tools/PoeRegex.Data.Build -- corpus
-dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- corpus
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-solve --from-scratch
 ```
 
 `matrix-solve` writes the exact table, matrix, proof, and status and fails if
-a shorter legal form exists.
+a shorter legal form exists. The heavy matrix commands reject Debug builds;
+use `--configuration Release` or `tools/data-build.sh` so they run at release
+speed.
 
 ## 13. PoE1
 

@@ -98,10 +98,10 @@ Exit codes: `0` ok, `1` error (including a query over the character limit),
 ## Data pipeline (reproducing the catalog)
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- fetch
-dotnet run --project tools/PoeRegex.Data.Build -- build
-dotnet run --project tools/PoeRegex.Data.Build -- corpus
-dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- corpus
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-solve --from-scratch
 ```
 
 `matrix-solve` runs the exact solver, writes the matrix/table/proof/status,

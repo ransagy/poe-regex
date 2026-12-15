@@ -42,6 +42,11 @@ public static class Program
     private const string Poe1ProofPath = "docs/CANDIDATE-PROOF-poe1.json";
     private const string Poe1StatusPath = "docs/CANDIDATE-STATUS-poe1.json";
 
+    private static readonly HashSet<string> ReleaseOnlyCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "matrix-solve", "matrix-candidates", "matrix-table", "matrix-proof", "poe1-matrix",
+    };
+
     public static int Main(string[] args)
     {
         try
@@ -52,7 +57,19 @@ public static class Program
                 return 2;
             }
 
-            return args[0].ToLowerInvariant() switch
+            var command = args[0].ToLowerInvariant();
+#if DEBUG
+            if (ReleaseOnlyCommands.Contains(command) &&
+                !args.Skip(1).Any(arg => string.Equals(arg, "--allow-debug", StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.Error.WriteLine(
+                    $"error: '{command}' must run with --configuration Release (Debug is much slower). " +
+                    $"Re-run: dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- {string.Join(" ", args)}");
+                return 2;
+            }
+#endif
+
+            return command switch
             {
                 "build" => Build(args[1..]),
                 "corpus" => Corpus(args[1..]),
@@ -527,9 +544,8 @@ public static class Program
             ByClass = byClass,
         };
         var tableCorpus = CorpusLoader.Load(catalogPath, vendorPath, exactTable);
-        var compiler = new PoeRegexCompiler(corpus);
         var tierData = TierRangeBuilder.Build(tableCorpus);
-        var table = new FragmentTable
+        var tableWithTiers = new FragmentTable
         {
             Game = catalog.Game,
             DataVersion = catalog.DataVersion,
@@ -539,9 +555,26 @@ public static class Program
             ClassAnchors = anchors,
             ClassPrefixes = prefixes,
             ClassGroups = groups,
-            MinCapable = MinCapabilityBuilder.Build(catalog, corpus, compiler),
             RangeFragments = tierData.Fragments,
             TierRangePlans = tierData.Plans,
+        };
+        // Probe min-capability against the complete table the browser will
+        // load (fragments + tier plans), not the previous embedded table.
+        var minCorpus = CorpusLoader.Load(catalogPath, vendorPath, tableWithTiers);
+        var minCompiler = new PoeRegexCompiler(minCorpus);
+        var table = new FragmentTable
+        {
+            Game = tableWithTiers.Game,
+            DataVersion = tableWithTiers.DataVersion,
+            TargetModel = tableWithTiers.TargetModel,
+            Global = tableWithTiers.Global,
+            ByClass = tableWithTiers.ByClass,
+            ClassAnchors = tableWithTiers.ClassAnchors,
+            ClassPrefixes = tableWithTiers.ClassPrefixes,
+            ClassGroups = tableWithTiers.ClassGroups,
+            MinCapable = MinCapabilityBuilder.Build(catalog, minCorpus, minCompiler),
+            RangeFragments = tableWithTiers.RangeFragments,
+            TierRangePlans = tableWithTiers.TierRangePlans,
         };
         Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
         File.WriteAllText(outPath, JsonSerializer.Serialize(table, new JsonSerializerOptions

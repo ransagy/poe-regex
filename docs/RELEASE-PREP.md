@@ -40,7 +40,7 @@ Use these phrases consistently:
   using it:
 
   ```sh
-  dotnet run --project tools/PoeRegex.Data.Build -- data-audit --check \
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit --check \
     --out /tmp/opencode/repoe-audit.md
   ```
 
@@ -68,32 +68,36 @@ Run only when the catalog, vendor/safety corpus, or solver changed.
 - [ ] Rebuild the catalog/corpus if their inputs changed:
 
   ```sh
-  dotnet run --project tools/PoeRegex.Data.Build -- build
-  dotnet run --project tools/PoeRegex.Data.Build -- corpus
+  ./tools/data-build.sh build
+  ./tools/data-build.sh corpus
   ```
 
-  For a full RePoE refresh, first run
-  `dotnet run --project tools/PoeRegex.Data.Build -- fetch --refresh` and
+  `tools/data-build.sh` runs the tool with `--configuration Release` (or set
+  `DOTNET` to the desired SDK path); the heavy matrix commands reject Debug
+  builds. For a full RePoE refresh, first run
+  `dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch --refresh` and
   regenerate all raw inputs together; do not mix a new file with the previous
   snapshot. The manual **data-audit** workflow is the remote check; the local
   command above remains the release gate.
 
 - [ ] Regenerate the exact table with a stability pass against the shipped
-  table:
+  table. Omit `--jobs` to use the machine's processor count (or pass an
+  explicit value when memory is constrained):
 
   ```sh
-  dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve \
+  ./tools/data-build.sh matrix-solve \
     --prefer /tmp/opencode/poe2.fragments.main.json \
-    --jobs 2 --timeout 60
+    --timeout 60
   ```
 
   `matrix-table` now also regenerates the precomputed exact tier ranges
-  (`RangeFragments`) and composable tier plans (`TierRangePlans`, including
-  compact proven contiguous-union values). To update an existing table
-  without re-solving, run:
+  (`RangeFragments`), composable tier plans (`TierRangePlans`, including
+  compact proven contiguous-union values), and the min-capability precompute
+  from the exact table being written in the same pass. To update an existing
+  table without re-solving, run:
 
   ```sh
-  dotnet run --project tools/PoeRegex.Data.Build -- tier-ranges
+  ./tools/data-build.sh tier-ranges
   ```
 
   Use `--from-scratch` only when the solver, grammar, or corpus changes, not
@@ -103,19 +107,21 @@ Run only when the catalog, vendor/safety corpus, or solver changed.
 - [ ] Re-embed the regenerated table and prove it from a fresh build:
 
   ```sh
-  dotnet build tools/PoeRegex.Data.Build --configuration Release
-  dotnet run --project tools/PoeRegex.Data.Build -- matrix-proof \
-    --jobs 2 --check --out docs/CANDIDATE-PROOF-poe2.json
+  dotnet build tools/PoeRegex.Data.Build --configuration Release --no-incremental
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-proof \
+    --check --out docs/CANDIDATE-PROOF-poe2.json
   ```
 
   The proof oracle reads the table embedded in the build, so a proof run
-  before this rebuild can miss shorter candidates. CI rebuilds
-  automatically; the local check must do the same.
+  before this rebuild can miss shorter candidates. Force the rebuild with
+  `--no-incremental` after regenerating data files; incremental builds can
+  reuse a stale embedded table. CI rebuilds automatically; the local check
+  must do the same.
 
 - [ ] Verify the PoE2 proof/status:
 
   ```sh
-  dotnet run --project tools/PoeRegex.Data.Build -- matrix-status \
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-status \
     --check --check-shortest
   ```
 
@@ -125,11 +131,11 @@ Run only when the catalog, vendor/safety corpus, or solver changed.
 
   ```sh
   # Use --source exiledata only while RePoE lags the live patch.
-  dotnet run --project tools/PoeRegex.Data.Build -- poe1-fetch \
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-fetch \
     --source repoe --refresh
-  dotnet run --project tools/PoeRegex.Data.Build -- poe1-build
-  dotnet run --project tools/PoeRegex.Data.Build -- poe1-matrix --from-scratch
-  dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-shortest
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-matrix --from-scratch
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-status --check --check-shortest
   ```
 
   When switching between RePoE and ExileData, run `poe1-compare` against the
@@ -316,7 +322,7 @@ Run on **every** release, and always after data/table size or web code changes.
   ```sh
   git fetch origin && git switch main && git pull --ff-only
   dotnet test PoeRegex.slnx -c Release
-  dotnet run --project tools/PoeRegex.Data.Build -- matrix-status \
+  dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-status \
     --check --check-shortest
   ```
 

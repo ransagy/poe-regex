@@ -233,10 +233,10 @@ work starts until these are signed off. The results above are now encoded in
 Refresh the pinned raw snapshot, then rebuild:
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-fetch --source repoe --refresh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-build
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-matrix --from-scratch
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-shortest
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-fetch --source repoe --refresh
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-matrix --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-status --check --check-shortest
 ```
 
 `poe1-fetch` downloads the selected source's used PoE1 inputs (seven for

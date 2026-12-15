@@ -2,7 +2,7 @@
 
 This repository consumes a deliberately small, manifest-backed slice of the
 public RePoE exports. The inventory below is enforced by
-`dotnet run --project tools/PoeRegex.Data.Build -- data-audit --check`; the
+`dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit --check`; the
 machine-readable source of truth is
 [`data/repoe.manifest.json`](../data/repoe.manifest.json).
 
@@ -49,10 +49,10 @@ comparison, and move-back procedure.
 Rebuild with:
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-fetch --source repoe --refresh
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-build
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-matrix --from-scratch
-dotnet run --project tools/PoeRegex.Data.Build -- poe1-status --check --check-shortest
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-fetch --source repoe --refresh
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-matrix --from-scratch
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-status --check --check-shortest
 ```
 
 ## PoE2 files
@@ -85,7 +85,7 @@ files in the same shapes and supplies the nine builder inputs listed above.
 Verify the manifest and fetched snapshot with:
 
 ```sh
-dotnet run --project tools/PoeRegex.Data.Build -- data-audit \
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit \
   --source exiledata --check --out /tmp/opencode/exiledata-audit.md
 ```
 
@@ -144,18 +144,18 @@ classified in the manifest rather than silently consumed.
 
 ```sh
 # 1. Notice new/removed export files before fetching.
-dotnet run --project tools/PoeRegex.Data.Build -- data-audit --check \
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit --check \
   --out /tmp/opencode/repoe-audit.md
 
 # 2. Refresh all "used" files as one snapshot.
-dotnet run --project tools/PoeRegex.Data.Build -- fetch --refresh
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch --refresh
 
 # 3. Rebuild the shipped artifacts.
-dotnet run --project tools/PoeRegex.Data.Build -- build
-dotnet run --project tools/PoeRegex.Data.Build -- corpus
-dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve --from-scratch \
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- build
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- corpus
+dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-solve --from-scratch \
   --prefer /tmp/opencode/poe2.fragments.previous.json \
-  --jobs 2 --timeout 60
+  --timeout 60
 ```
 
 `fetch` writes `data/repoe.snapshot.json` with the download date, byte sizes

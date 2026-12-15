@@ -111,9 +111,9 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 1. Fetch and audit the 1.0 export:
 
    ```sh
-   dotnet run --project tools/PoeRegex.Data.Build -- fetch \
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch \
      --source exiledata --version 1.0.0.2 --refresh
-   dotnet run --project tools/PoeRegex.Data.Build -- data-audit \
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit \
      --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```
 
@@ -130,17 +130,20 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 5. Rebuild the catalog, corpus, and exact table, then run the proof:
 
    ```sh
-   dotnet run --project tools/PoeRegex.Data.Build -- build
-   dotnet run --project tools/PoeRegex.Data.Build -- corpus
-   dotnet run --project tools/PoeRegex.Data.Build -- matrix-solve \
-     --prefer /tmp/opencode/poe2.fragments.main.json --jobs 2 --timeout 120
-   dotnet run --project tools/PoeRegex.Data.Build -- matrix-status --check --check-shortest
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- build
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- corpus
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-solve \
+     --prefer /tmp/opencode/poe2.fragments.main.json --timeout 120
+   dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- matrix-status --check --check-shortest
    ```
 
    The `--prefer` stability pass reuses a still-valid old fragment and skips
    the exact search for it. This matters for the 1.0 Sceptre "Allies in your
    Presence Regenerate # Life per second" family, which is expensive from
-   scratch.
+   scratch. Omit `--jobs` to use the machine's processor count. `matrix-table`
+   computes the min-capability precompute from the exact table being written
+   in the same pass; still rebuild with `--no-incremental` before standalone
+   proof/tests so embedded resources match the regenerated data.
 
 6. Run the compatibility checks. Old snapshots and share links carrying
    `Shield` must restore as the three split variants; old raw query strings may
