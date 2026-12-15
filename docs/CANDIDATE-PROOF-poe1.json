@@ -1,11 +1,11 @@
 {
   "game": "poe1",
-  "dataVersion": "3.30.0.4",
+  "dataVersion": "3.30.0.6",
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
-  "generatedAt": "2026-11-25 13:43:05Z",
+  "generatedAt": "2026-12-11 16:56:49Z",
   "matrix": "CANDIDATE-MATRIX-poe1.html",
-  "matrixSha256": "2d1ed026d49d908d7f1c7bf6e187d07324dba20daf1f13c10ac3143c3b7c2da0",
+  "matrixSha256": "dc60acf35ab2bedbca11b3e8637dce16de6028e5dc8285d01a281cf2152a55af",
   "checkedScopes": 1917,
   "workScopes": 1917,
   "coveredKeys": [

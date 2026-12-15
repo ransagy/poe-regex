@@ -3,10 +3,10 @@
   "export": "poe1",
   "sourceKind": "repoe",
   "source": "https://repoe-fork.github.io",
-  "sourceVersion": "3.30.0.4",
-  "generatedAt": "2026-11-25T13:16:06.5025157Z",
-  "downloadedAt": "2026-11-25T13:16:06.5025157Z",
-  "dataVersion": "3.30.0.4",
+  "sourceVersion": "3.30.0.6",
+  "generatedAt": "2026-12-11T16:44:08.8751511Z",
+  "downloadedAt": "2026-12-11T16:44:08.8751511Z",
+  "dataVersion": "3.30.0.6",
   "files": [
     {
       "path": "base_items.min.json",
@@ -20,8 +20,8 @@
     },
     {
       "path": "mods.min.json",
-      "bytes": 23384346,
-      "sha256": "44bd8fd0f28781afc0f291c84b73f545f814da3b24b531e69157d127cb935604"
+      "bytes": 23384382,
+      "sha256": "947d35705ca43ac5303dc86557a8463c2946c201d813dac4d59d7b443b7396a2"
     },
     {
       "path": "mods_by_base.min.json",
@@ -30,8 +30,8 @@
     },
     {
       "path": "stat_translations.min.json",
-      "bytes": 4491107,
-      "sha256": "38c612505e5921e637826a2759ab4025ef8a7d3eeb055fe9d567914fcdb88f03"
+      "bytes": 4491456,
+      "sha256": "a765341f096bd60091bc25dc175e716b8ed15f97f0e0400e091f63e645338835"
     },
     {
       "path": "stat_value_handlers.min.json",

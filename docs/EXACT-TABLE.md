@@ -9,7 +9,7 @@ table has its own artifacts and proof:
 - Table: `data/catalogs/poe1.fragments.json`
 - Scope: 1,584 entries (367 global, 1,217 class), 0 unresolved; proof 1,917
   expanded scopes, 0 failures.
-- Source: the current 3.30.0.4 catalog uses the root RePoE export; see
+- Source: the current 3.30.0.6 catalog uses the root RePoE export; see
   [`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md).
 
 PoE2 artifacts:
