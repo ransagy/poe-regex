@@ -1,41 +1,43 @@
 {
   "game": "poe2",
-  "dataVersion": "1.0.0.4.3",
+  "dataVersion": "1.0.0.5.2",
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-12-15 12:31:19Z",
-  "matrixGenerated": "2026-12-15 11:18:31Z",
+  "generatedAt": "2026-12-17 13:34:08Z",
+  "matrixGenerated": "2026-12-17 13:29:29Z",
   "files": {
     "catalog": {
       "path": "data/catalogs/poe2.catalog.json",
-      "bytes": 1412244,
-      "sha256": "7fddd13ef47177a1a94c58bec6cdb526d536e61809c19694ba1aa07c0f86495c"
+      "bytes": 1411635,
+      "sha256": "430ccdb87b9a9346408397174107847180e283ac4d1fd96ab9fb1540fd857bbb"
     },
     "matrix": {
       "path": "docs/CANDIDATE-MATRIX-poe2.html",
-      "bytes": 2000746,
-      "sha256": "b796296d4233e23f83b727a07cb929014e778d87498ecdf47b36166680735470"
+      "bytes": 1997989,
+      "sha256": "8c2a0eb94cf484dce50b3cc8f993d479dc52ad5e2380ab2d1880bae4f5e773e6"
     },
     "table": {
       "path": "data/catalogs/poe2.fragments.json",
-      "bytes": 2450890,
-      "sha256": "c0133dc5244671953fab3871f8064e4c1fc9e02a7f8fb77948f7d20c3b4e04fd"
+      "bytes": 2449146,
+      "sha256": "63cce64ae10551e7ac9d2b37e6261a2a964e4988f674cd1ccd0cd8ebf1e8fb71"
     }
   },
   "matrix": {
-    "families": 882,
-    "patterns": 1163,
-    "scopes": 2979,
+    "families": 881,
+    "patterns": 1162,
+    "scopes": 2976,
     "coverage": {
-      "class/current-only": 980,
-      "global/current-only": 1163,
+      "class/current-only": 976,
+      "class/strict": 2,
+      "global/current-only": 1161,
+      "global/strict": 1,
       "per-class/current-only": 836
     },
     "bounds": {
-      "250": 2979
+      "250": 2976
     },
-    "boundCompleteCurrentOnly": 2979,
+    "boundCompleteCurrentOnly": 2973,
     "longCurrentOnlyCount": 0,
     "longCurrentOnly": []
   },
@@ -69,9 +71,9 @@
     "Warstaff": "Qua"
   },
   "table": {
-    "global": 823,
+    "global": 822,
     "classes": 27,
-    "classFragments": 3315,
+    "classFragments": 3313,
     "unresolvedGlobal": 0,
     "unresolvedClass": 0,
     "classAnchors": 27,
@@ -87,9 +89,9 @@
       "path": "docs/CANDIDATE-PROOF-poe2.json",
       "grammarVersion": "quoted-shortest-v1",
       "targetModel": "advanced-ranges-v1",
-      "matrixSha256": "b796296d4233e23f83b727a07cb929014e778d87498ecdf47b36166680735470",
-      "checkedScopes": 4708,
-      "workScopes": 4708,
+      "matrixSha256": "8c2a0eb94cf484dce50b3cc8f993d479dc52ad5e2380ab2d1880bae4f5e773e6",
+      "checkedScopes": 4705,
+      "workScopes": 4705,
       "failed": 0,
       "proven": true
     }

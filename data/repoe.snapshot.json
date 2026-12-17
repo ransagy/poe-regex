@@ -2,11 +2,11 @@
   "game": "poe2",
   "export": "poe2",
   "sourceKind": "exiledata",
-  "source": "https://data.exiledata.dev/poe2/1.0.0.4.3",
-  "sourceVersion": "1.0.0.4.3",
-  "generatedAt": "2026-12-15T07:22:55.161Z",
-  "downloadedAt": "2026-12-15T11:17:15.6692812Z",
-  "dataVersion": "1.0.0.4.3",
+  "source": "https://data.exiledata.dev/poe2/1.0.0.5.2",
+  "sourceVersion": "1.0.0.5.2",
+  "generatedAt": "2026-12-17T06:36:15.679Z",
+  "downloadedAt": "2026-12-17T13:23:09.1013219Z",
+  "dataVersion": "1.0.0.5.2",
   "files": [
     {
       "path": "augments.min.json",
@@ -15,8 +15,8 @@
     },
     {
       "path": "base_items.min.json",
-      "bytes": 3583630,
-      "sha256": "e3472c921881e9b78f6ecaf7475fbb79d654afc1adc4480afb788247a90ab637"
+      "bytes": 3583616,
+      "sha256": "f646498d9ffef6e35d2c881751743d035cdcefba99822b8db93a4be545eb8d6a"
     },
     {
       "path": "item_classes.min.json",
@@ -25,13 +25,13 @@
     },
     {
       "path": "mods.min.json",
-      "bytes": 10544337,
-      "sha256": "a12cc65549d607c518dcb4ac426090d3c10fe92f04a89c66edc35c2c1da8f2de"
+      "bytes": 10545319,
+      "sha256": "fac84c854177a7daa02be2a9a38f07c0c74113619aea0381c264da9121cd3581"
     },
     {
       "path": "mods_by_base.min.json",
-      "bytes": 4289076,
-      "sha256": "22cde1272941926aee4fe396f3c935ea4a30768bb781c37891d33c5ff69d956d"
+      "bytes": 4289024,
+      "sha256": "9e7fb826c91bef77ed31482653db4394dfd6df07b0228b3b83dc4c323705e5d2"
     },
     {
       "path": "stat_translations/advanced_mod_stat_descriptions.min.json",
@@ -40,18 +40,18 @@
     },
     {
       "path": "stat_translations/stat_descriptions.min.json",
-      "bytes": 3134089,
-      "sha256": "4a01e1031f7141ffaf16484d4d1f7e0f874be3af14f8d1a01eebb72e80594bc8"
+      "bytes": 3135722,
+      "sha256": "d2e3a91a8307a5c641f925293cb0a06fac8e403ace09244e84c3bba6f3187c7b"
     },
     {
       "path": "stat_value_handlers.min.json",
       "bytes": 334349,
-      "sha256": "23ce5adcdd0b3511ef670a1e4f32344521cdb682aad7a33d4103ff9a6a4992b3"
+      "sha256": "4d8d573a9b93c0f36d9d6d3e7f3d2217292c9fe3975c73aeb71519405983848d"
     },
     {
       "path": "stats_by_file.min.json",
-      "bytes": 10482094,
-      "sha256": "27da1b7310c69632398dd6f4069022249d7b01afb261c34aadac452bfec5cf05"
+      "bytes": 10475770,
+      "sha256": "3f07345c019d56c5f6f9dc47c38c20f35a2d02f0099354556ea43592f293632f"
     }
   ]
 }

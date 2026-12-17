@@ -290,8 +290,8 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   Cores, Idols, Abyssal Eyes, and bonded effects are modeled; unique-only text,
   flavour, rare names, jewels, Congealed Mist, and the socket model remain
   unmodeled and are reported separately. The exact table comes from the
-  ExileData 1.0.0.4.3 catalog and has 4708 expanded scopes (823 global
-  patterns, 27 classes, 3315 class fragments, 0 unresolved).
+  ExileData 1.0.0.5.2 catalog and has 4705 expanded scopes (822 global
+  patterns, 27 classes, 3313 class fragments, 0 unresolved).
   Regenerate with `matrix-solve`; a version mismatch fails the audit. Examples:
   `#% increased maximum Life` → `^\d.+d m.*fe$` (13), `#% increased Critical
   Damage Bonus` → `^\d.*al d.+u.$` (14), `Gain #% of Damage as Extra Fire

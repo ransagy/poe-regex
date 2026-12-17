@@ -1,18 +1,18 @@
 # PoE2 1.0 data prep
 
-_Last checked: 2026-12-15._
+_Last checked: 2026-12-17._
 
-ExileData publishes the `1.0.0.4.3` PoE2 export; RePoE now also publishes
-`1.0.0.4.3`. The catalog remains on ExileData for PoE2; moving back to RePoE
-would be a separate source decision.
+ExileData publishes the `1.0.0.5.2` PoE2 export; RePoE publishes `1.0.0.5`.
+The catalog remains on ExileData for PoE2; moving back to RePoE would be a
+separate source decision.
 
 ## Current build
 
-The 1.0.0.4.3 catalog has 27 playable classes and 2,393 mods. The exact table
-has 823 global patterns, 27 classes, 3,315 class fragments, and 0 unresolved
-scopes; the matrix proof covers 4,708 scopes. The four graduated classes have
+The 1.0.0.5.2 catalog has 27 playable classes and 2,392 mods. The exact table
+has 822 global patterns, 27 classes, 3,313 class fragments, and 0 unresolved
+scopes; the matrix proof covers 4,705 scopes. The four graduated classes have
 the expected mod coverage; Claw, Flail, One Hand Axe, and Two Hand Axe have
-zero in-game mods. The vendor corpus has 34 classes and 139,207 lines. The
+zero in-game mods. The vendor corpus has 34 classes and 139,211 lines. The
 four shield classes and Buckler share the shield augment family as described
 below.
 
@@ -47,15 +47,36 @@ unchanged apart from `dataVersion` and generation metadata: 2,393 mods,
 fragments, 848 tier plans, and 4,708/4,708 proven scopes with 0 shorter
 candidates. The stability pass keeps every 1.0.0.3.3 fragment.
 
+1.0.0.5.2 is the 1.0.0c Hotfix 2 export (ExileData generated
+2026-12-17T06:36:15Z; 1.0.0c Hotfix 3 notes are newer than this export).
+Against 1.0.0.4.3, six of the nine builder inputs changed: `base_items.min.json`,
+`mods.min.json`, `mods_by_base.min.json`,
+`stat_translations/stat_descriptions.min.json`, `stat_value_handlers.min.json`,
+and `stats_by_file.min.json`; the other three are byte-identical. The catalog
+drops `augment:RuneOfTheAncients28:sword` (its effect is now covered by the
+desecrated family) and the two Abyss sword Ready Stance movement-penalty mods
+change from increased to reduced Movement Speed Penalty while Readied. The
+vendor corpus grows to 139,211 lines (+4): the changed desecrated sword lines
+and updated Boots base-property lines (Evasion Rating 133, Ward 33, and
+requirements). The exact table is regenerated with 822 global patterns, 3,313
+class fragments, 6,136 range fragments, 847 tier plans, 0 unresolved, and
+4,705/4,705 proven scopes with 0 shorter candidates; the changed reduced
+penalty pattern solves to `died$` globally, `ied$` on One Hand Sword, and `lt`
+on Two Hand Sword. The 3,313 class fragments reflect the removed old
+increased-penalty class entries.
+
 ## Sources
 
-- Patch notes: 1.0.0b (2026-12-14)
-  <https://pathofexile2.com/community/post/8442>, 1.0.0b Hotfix (2026-12-15)
-  <https://pathofexile2.com/community/post/8957>, and 1.0.0b Hotfix 2
-  (2026-12-15) <https://pathofexile2.com/community/post/9380>
+- Patch notes: 1.0.0b (2026-12-14) <https://pathofexile2.com/community/post/8442>,
+  1.0.0b Hotfix (2026-12-15) <https://pathofexile2.com/community/post/8957>,
+  1.0.0b Hotfix 2 (2026-12-15) <https://pathofexile2.com/community/post/9380>,
+  1.0.0c (2026-12-17) <https://pathofexile2.com/community/post/12865>,
+  1.0.0c Hotfix (2026-12-17) <https://pathofexile2.com/community/post/13080>,
+  1.0.0c Hotfix 2 (2026-12-17) <https://pathofexile2.com/community/post/13417>,
+  and 1.0.0c Hotfix 3 (2026-12-17) <https://pathofexile2.com/community/post/13854>
 - Full Release Item Filter Information:
   <https://pathofexile2.com/news/1420>
-- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.4.3/>
+- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.5.2/>
 - Passive tree export 1.0.0:
   <https://github.com/grindinggear/poe2-skilltree-export/releases/tag/1.0.0>
 - RePoE PoE2 export: <https://repoe-fork.github.io/poe2/>
@@ -141,7 +162,7 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 
    ```sh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch \
-     --source exiledata --version 1.0.0.4.3 --refresh
+     --source exiledata --version 1.0.0.5.2 --refresh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit \
      --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```
