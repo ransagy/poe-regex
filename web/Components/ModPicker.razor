@@ -1114,11 +1114,8 @@
         Engine.BestTierPick(fam, tier, up: false, ScopeClassId) ?? FallbackTierPick(fam, tier);
 
     /// <summary>The pre-range representation; cheap enough for render-time claim checks.</summary>
-    private static WantedMod FallbackTierPick(ModFamily fam, ModTier tier) =>
-        fam.IsDesecrated || fam.IsImplicit || fam.IsCorrupted ||
-        fam.IsAugmentLike || tier.Name.Length == 0
-            ? new WantedMod(tier.Anchor.Id)
-            : new WantedMod(tier.Anchor.Id, [tier.Name]);
+    private WantedMod FallbackTierPick(ModFamily fam, ModTier tier) =>
+        Engine.TierNamePick(fam, tier);
 
     private bool CanCollapse(ModFamily fam)
     {

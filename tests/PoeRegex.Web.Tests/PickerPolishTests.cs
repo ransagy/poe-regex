@@ -361,7 +361,7 @@ public class PickerPolishTests
     }
 
     [Fact]
-    public async Task PickBreakdown_ExactRangedName_ConvertsToRangeOnMin()
+    public async Task PickBreakdown_ExactRangedName_KeepsNameAndRangeOnMin_AndClearsBackToName()
     {
         using var ctx = Context();
         var engine = ctx.Services.GetRequiredService<EngineService>();
@@ -388,20 +388,92 @@ public class PickerPolishTests
         await cut.Find($"#min-body-{tier.Anchor.Id}-n-Virile").ChangeAsync("125");
 
         var pick = state.CriteriaFor("body").Included.Should().ContainSingle().Subject;
-        pick.IsTierRange.Should().BeTrue("the first filter converts the name pick");
+        pick.IsNamePick.Should().BeTrue("the exact name intent is kept");
+        pick.IsTierRange.Should().BeTrue("range ids are attached for the min filter");
         pick.MinValue.Should().Be(125);
         pick.MaxValue.Should().BeNull();
+        cut.Find(".bd-row.inc .bd-frag").TextContent.Should().Contain("Virile")
+            .And.Contain("12[5-9]");
 
         var query = engine.Combine(
             [("body (Body Armour)", "Body Armour",
                 (IEnumerable<WantedMod>)state.CriteriaFor("body").Included, false)],
             [], allowOverflow: true).Query;
-        ItemMatcher.Match(query,
-            ["Item Class: Body Armours", "+125(120-139) to maximum Life"]).Match
-            .Should().BeTrue();
-        ItemMatcher.Match(query,
-            ["Item Class: Body Armours", "+124(120-139) to maximum Life"]).Match
-            .Should().BeFalse();
+        var high = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+125(120-139) to maximum Life",
+        };
+        var low = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+120(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(query, high).Match.Should().BeTrue();
+        ItemMatcher.Match(query, low).Match.Should().BeFalse();
+
+        await cut.Find($"#min-body-{tier.Anchor.Id}-n-Virile").ChangeAsync("");
+        var cleared = state.CriteriaFor("body").Included.Should().ContainSingle().Subject;
+        cleared.MinValue.Should().BeNull();
+        cleared.IsNamePick.Should().BeTrue("clearing min restores the exact name representation");
+        cleared.RangeModIds.Should().NotBeNullOrEmpty();
+
+        var clearedQuery = engine.Combine(
+            [("body (Body Armour)", "Body Armour",
+                (IEnumerable<WantedMod>)state.CriteriaFor("body").Included, false)],
+            [], allowOverflow: true).Query;
+        ItemMatcher.Match(clearedQuery, high).Match.Should().BeTrue();
+        var highRoll = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+130(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(clearedQuery, highRoll).Match.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AllGearUnionTierNamePick_CarriesRangeMetadataAndRoundTripsMin()
+    {
+        var engine = new EngineService();
+        var family = ModFamilies.Group(engine.PlayableMods(), union: true)
+            .First(f => f.DisplayText == "+ to maximum Life");
+        family.IsUnion.Should().BeTrue();
+        var tier = family.Tiers.Single(t => t.Name == "Virile");
+        var pick = engine.TierNamePick(family, tier);
+
+        pick.IsNamePick.Should().BeTrue();
+        pick.Names.Should().Equal(["Virile"]);
+        pick.RangeModIds.Should().NotBeNullOrEmpty();
+
+        var state = new WorkbenchState();
+        state.AddInclude(null, pick);
+        state.SetRange(null, pick, 125, null).Should().BeTrue();
+        var withMin = state.CriteriaFor(null).Included.Should().ContainSingle().Subject;
+        var query = engine.CompilePicks([withMin], [], matchAll: false, itemClass: null).Query;
+        var high = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+125(120-139) to maximum Life",
+        };
+        var low = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+120(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(query, high).Match.Should().BeTrue();
+        ItemMatcher.Match(query, low).Match.Should().BeFalse();
+
+        state.SetRange(null, withMin, null, null).Should().BeTrue();
+        var cleared = state.CriteriaFor(null).Included.Should().ContainSingle().Subject;
+        cleared.IsNamePick.Should().BeTrue("clearing min keeps the exact name intent");
+        cleared.MinValue.Should().BeNull();
+        var clearedQuery = engine.CompilePicks([cleared], [], matchAll: false, itemClass: null).Query;
+        ItemMatcher.Match(clearedQuery, low).Match.Should().BeTrue();
     }
 
     [Fact]

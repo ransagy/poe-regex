@@ -617,6 +617,10 @@ public sealed class EngineService
     public string? PickFragment(WantedMod pick, string? cls) =>
         PickTerms(pick, cls).FirstOrDefault();
 
+    /// <summary>Every positive quoted fragment a pick contributes (e.g. name + range).</summary>
+    public IReadOnlyList<string> PickFragments(WantedMod pick, string? cls) =>
+        PickTerms(pick, cls);
+
     private IReadOnlyList<string> PickTerms(WantedMod pick, string? cls) =>
         _pickTerms.GetOrAdd(
             (pick, cls),
@@ -734,6 +738,23 @@ public sealed class EngineService
         var text = value.ToString("0.############", System.Globalization.CultureInfo.InvariantCulture);
         var dot = text.IndexOf('.');
         return dot < 0 ? 0 : text.Length - dot - 1;
+    }
+
+    /// <summary>
+    /// Pre-range affix-name fallback for picker scopes that skip BestTierPick
+    /// (union/desecrated/implicit/corrupted/augment tiers). Exact name picks
+    /// still carry the tier's range ids so an optional min/max can AND with
+    /// the name while clearing it returns to the exact name.
+    /// </summary>
+    public WantedMod TierNamePick(ModFamily fam, ModTier tier)
+    {
+        if (fam.IsDesecrated || fam.IsImplicit || fam.IsCorrupted ||
+            fam.IsAugmentLike || tier.Name.Length == 0)
+            return new WantedMod(tier.Anchor.Id);
+        var pick = new WantedMod(tier.Anchor.Id, [tier.Name]);
+        return TierRangePick(fam, tier, up: false)?.RangeModIds is { Count: > 0 } ids
+            ? pick with { RangeModIds = ids }
+            : pick;
     }
 
     /// <summary>
@@ -1004,17 +1025,36 @@ public sealed class EngineService
         return _combineCache.GetOrAdd(
             key,
             _ => new Lazy<MultiPasteResult>(() => _pasteComposer.Compose(
-                slotList.Select(s => s.MatchAll && s.Includes.Count > 0
-                    ? new PasteSlotCriterion(
-                        s.ClassId, [], s.Label,
-                        s.Includes.Select(m => (IReadOnlyList<ModifierRequirement>)m.Requirements().ToList()).ToList())
-                    : new PasteSlotCriterion(
-                        s.ClassId,
-                        s.Includes.SelectMany(m => m.Requirements()).ToList(),
-                        s.Label)).ToList(),
+                slotList.Select(s => PasteCriterionFor(
+                    s.Label, s.ClassId, s.Includes, s.MatchAll)).ToList(),
                 excluded.Select(ExclusionRequirement),
                 allowOverflow,
                 keywords))).Value;
+    }
+
+    private static PasteSlotCriterion PasteCriterionFor(
+        string label, string classId, IReadOnlyList<WantedMod> includes, bool matchAll)
+    {
+        if (matchAll && includes.Count > 0)
+        {
+            var groups = new List<IReadOnlyList<ModifierRequirement>>();
+            foreach (var pick in includes)
+            {
+                groups.Add(pick.Requirements().ToList());
+                if (pick.NameRangeRequirement() is { } nameRange)
+                    groups.Add([nameRange]);
+            }
+            return new PasteSlotCriterion(classId, [], label, groups);
+        }
+        if (includes.Count == 1 &&
+            includes[0].NameRangeRequirement() is { } singleNameRange)
+        {
+            return new PasteSlotCriterion(
+                classId, [], label,
+                [includes[0].Requirements().ToList(), [singleNameRange]]);
+        }
+        return new PasteSlotCriterion(
+            classId, includes.SelectMany(m => m.Requirements()).ToList(), label);
     }
 
     private static string CombineKey(

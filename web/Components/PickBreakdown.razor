@@ -244,7 +244,11 @@
             <ul class="bd-list" @onmouseenter="() => { if (!crit.MatchAll) Model.Hot(scopeBlocks); }">
                 @foreach (var inc in regularIncluded)
                 {
-                    var frag = Model.PickFragment(inc, cls);
+                    var pickFragments = Model.PickFragments(inc, cls);
+                    var frag = pickFragments.FirstOrDefault();
+                    var displayFrag = pickFragments.Count > 0
+                        ? string.Join(" ", pickFragments)
+                        : null;
                     var incMod = Engine.FindMod(inc.ModId);
                     var family = incMod is null ? null : familyIndex?.GetValueOrDefault(incMod.Id);
                     var tier = family?.Tiers
@@ -293,10 +297,12 @@
                     // changes nothing by design, so it is not a fallback.
                     var minIgnored = inc.MinValue is { } minValue && frag is not null &&
                         (numeric is null || minValue > numeric.Min + 1e-9) &&
-                        frag == Model.PickFragment(inc with { MinValue = null }, cls);
+                        pickFragments.SequenceEqual(
+                            Model.PickFragments(inc with { MinValue = null }, cls));
                     var maxIgnored = inc.MaxValue is { } maxValue && frag is not null &&
                         (numeric is null || maxValue < numeric.Max - 1e-9) &&
-                        frag == Model.PickFragment(inc with { MaxValue = null }, cls);
+                        pickFragments.SequenceEqual(
+                            Model.PickFragments(inc with { MaxValue = null }, cls));
                     var rangeUnavailable = inc.IsNamePick && inc.Names!.Count > 1 &&
                         tier is not null && family is not null &&
                         !Engine.TierRangeAvailable(family, tier, up: true, cls);
@@ -385,10 +391,10 @@
                         {
                             <span></span>
                         }
-                        @if (frag is not null)
+                        @if (displayFrag is not null)
                         {
-                            <code class="bd-frag" title="@frag">@frag</code>
-                            <span class="bd-n" title="@($"{frag.Length} characters on its own")">@frag.Length<span class="bd-unit"> chars</span></span>
+                            <code class="bd-frag" title="@displayFrag">@displayFrag</code>
+                            <span class="bd-n" title="@($"{displayFrag.Length} characters on its own")">@displayFrag.Length<span class="bd-unit"> chars</span></span>
                         }
                         else
                         {
@@ -675,14 +681,30 @@
             return;
         }
 
-        // An exact ranged tier can keep its short affix-name form until the
-        // user actually filters; the first min/max entry converts it to the
-        // equivalent range pick in place.
+        // An exact ranged tier with legacy missing range metadata keeps its
+        // affix-name intent: attach the range ids so min/max ANDs with the
+        // name, and clearing the filter returns to the exact name.
         if (pick.IsNamePick && pick.Names is { Count: 1 } &&
             pick.RangeModIds is not { Count: > 0 } &&
-            family is not null && tier is { IsRanged: true })
+            family is not null && tier is { IsRanged: true } &&
+            (lo is not null || hi is not null))
         {
             var rangePick = Engine.TierRangePick(family, tier, up: false);
+            if (rangePick?.RangeModIds is { Count: > 0 } rangeIds)
+            {
+                var namedPick = pick with
+                {
+                    RangeModIds = rangeIds,
+                    MinValue = lo,
+                    MaxValue = hi,
+                };
+                _minBusy = pick;
+                await InvokeAsync(StateHasChanged);
+                State.ReplaceInclude(slot, pick, namedPick, variant);
+                _minBusy = null;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
             if (rangePick is not null)
             {
                 _minBusy = pick;
