@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-12-15; PoE2 from ExileData 1.0.0.4.3, PoE1 from RePoE 3.30.0.6._
+_Last measured: 2026-12-17; PoE2 from ExileData 1.0.0.5.2, PoE1 from RePoE 3.30.0.6._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -209,19 +209,19 @@ Release wwwroot, headless Chromium, cache disabled.
 
 | Action | p50 | p95 | Budget |
 |---|---:|---:|---:|
-| boot to interactive | 1931 ms | 1992 ms | < 2500 ms |
-| bulk add `++` | 60 ms | 68 ms | < 50 ms |
-| mode: advanced | 64 ms | 69 ms | < 50 ms |
-| builder open | 58 ms | 66 ms | < 50 ms |
-| 10-slot paste update | 92 ms | 100 ms | < 50 ms |
-| explain cold | 102 ms | 110 ms | < 500 ms |
-| import parse 5 items | 49 ms | 67 ms | < 100 ms |
+| boot to interactive | 1575 ms | 1644 ms | < 2500 ms |
+| bulk add `++` | 44 ms | 49 ms | < 50 ms |
+| mode: advanced | 87 ms | 92 ms | < 50 ms |
+| builder open | 50 ms | 52 ms | < 50 ms |
+| 10-slot paste update | 75 ms | 82 ms | < 50 ms |
+| explain cold | 83 ms | 94 ms | < 500 ms |
+| import parse 5 items | 42 ms | 47 ms | < 100 ms |
 
-Advanced per-slot picks measured **39–105 ms** p50; slot focus measured
-**10–107 ms**. The first ring pick is **~86 ms** after a full-family union
+Advanced per-slot picks measured **43–90 ms** p50; slot focus measured
+**8–84 ms**. The first ring pick is **~75 ms** after a full-family union
 uses the table fragment instead of rebuilding the range proof; the 8-slot
 advanced query also shortened from 344 to 296 characters. Long tasks across
-the latest run: **60 over 50 ms, 0 over 200 ms, max 103 ms**. Timings vary
+the latest run: **38 over 50 ms, 0 over 200 ms, max 85 ms**. Timings vary
 with host load; compare actions within a run and verify no long task passes
 the 200 ms gate.
 
@@ -241,18 +241,18 @@ adds ~10–35 µs and 6–25 KB; browser first/exact/up/post-first/disjoint acti
 stay within ±2.5 ms at 1× CPU and within run variance at 4×. First importing
 the resistance and added-damage forms parsed in 345–437 ms and applied in
 68–99 ms. The first cold advanced class-scoped resistance `≥` pick measured
-**67.1 ms p50 / 68.2 ms p95** in the new web-perf action (was ~1.5 s before
+**50.0 ms p50 / 54.6 ms p95** in the new web-perf action (was ~1.5 s before
 the plan/display fix). The tier matrix ran **1,649** first/middle/last tier
-actions with **0 errors**: exact p50 20.8 / p95 28.5 / max 215.8 ms; `≥` p50
-23.8 / p95 44.1 / max 97.3 ms. The matrix gate is 500 ms.
+actions with **0 errors**: exact p50 17.8 / p95 26.2 / max 174.3 ms; `≥` p50
+20.8 / p95 38.2 / max 89.4 ms. The matrix gate is 500 ms.
 No action added a >200 ms long task.
 
 The PoE1 profile, lazy data loader, and game rail raised boot to about
-1.9 s, still under the 2.5 s budget. Explain, import, and boot are within
-their targets; bulk add, mode advanced, builder open, the 10-slot paste, and
-some per-slot picks are slightly over the 50 ms target, consistent with the
-existing per-slot variance and host load. The budget is a target, not
-a hard failure. Compile and combine results are
+1.6 s, under the 2.5 s budget. Explain, import, and boot are within
+their targets; bulk add is under the 50 ms target, while mode advanced,
+builder open, the 10-slot paste, and some per-slot picks are slightly over
+it, consistent with the existing per-slot variance and host load. The budget
+is a target, not a hard failure. Compile and combine results are
 cached by semantic key, one `CompactionEngine` and `PasteComposer` are
 reused per session, global display shapes come from catalog forms, the range
 proof uses unsorted proof lines, a clean literal tail narrows the proof scan,
@@ -295,16 +295,16 @@ rerun it on a quiet host before treating it as a regression signal.
 
 ## PoE2 class scope and per-class variants
 
-- The 1.0 catalog is built from ExileData `1.0.0.4.3`: 27 playable classes and
-  2,393 mods. Claw, Flail, One Hand Axe, and Two Hand Axe remain gated even
+- The 1.0 catalog is built from ExileData `1.0.0.5.2`: 27 playable classes and
+  2,392 mods. Claw, Flail, One Hand Axe, and Two Hand Axe remain gated even
   though the raw export marks their bases released; Dagger, One Hand Sword,
-  Two Hand Sword, and TrapTool are in game. 1.0.0.4.3 (the 1.0.0b Hotfix 2
-  export) changes four builder inputs but leaves the shipped catalog, vendor
-  corpus, exact table, and min-capability precompute unchanged from 1.0.0.3.3
-  apart from `dataVersion`.
-- Exact table: 823 global patterns, 27 classes, 3,315 class fragments, 0
-  unresolved; the matrix proof covers 4,708 scopes with 0 failures and
-  `shortestProven: true`.
+  Two Hand Sword, and TrapTool are in game. 1.0.0.5.2 (the 1.0.0c Hotfix 2
+  export) changes six builder inputs, drops one covered augment target, and
+  changes two desecrated sword Ready Stance mods from increased to reduced
+  Movement Speed Penalty while Readied. The vendor corpus has 139,211 lines.
+- Exact table: 822 global patterns, 27 classes, 3,313 class fragments, 0
+  unresolved; 6,136 range fragments and 847 tier plans. The matrix proof covers
+  4,705 scopes with 0 failures and `shortestProven: true`.
 - **All gear** has a `Classes:` chip inside the mod search row, before the
   text field. Empty means every item class; `✓` includes and `⊘` excludes,
   using the same glyphs as the mod picker. Clicking a class cycles neutral →

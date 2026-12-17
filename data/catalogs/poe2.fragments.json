@@ -1,6 +1,6 @@
 {
   "Game": "poe2",
-  "DataVersion": "1.0.0.4.3",
+  "DataVersion": "1.0.0.5.2",
   "TargetModel": "advanced-ranges-v1",
   "Global": {
     "Invocated Spells deal \u0001% more Damage": "vo.\u002Bor",
@@ -416,7 +416,7 @@
     "Skills used while Readied have \u0001% increased Area of Effect": "died ",
     "Ready Stance has \u0001% less Movement Speed Penalty": "lty$",
     "Sword Skills used from Ready Stance have \u0001% chance to be Echoed": "oed",
-    "\u0001% increased Movement Speed Penalty while Readied": "i.\u002Blty",
+    "\u0001% reduced Movement Speed Penalty while Readied": "died$",
     "Gain \u0001 Reckoning when Hit by an Enemy": "koni",
     "Recover \u0001% of maximum Life on Kill": "m l.* k",
     "\u0001% reduced Duration of Bleeding on You": "n of b",
@@ -582,7 +582,6 @@
     "\u0001% reduced Magnitude of Bleeding on You": "tu.\u002Bu$",
     "When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item\u0027s power": "a u",
     "Gain \u0001 Druidic Prowess when you Heavy Stun a Rare or Unique Enemy": "2 dr",
-    "\u0001% reduced Movement Speed Penalty while Readied": "u.*ied$",
     "\u0001% increased Crossbow Reload speed": "w re",
     "\u0001% chance when you gain a Charge to gain an additional Charge": "l char",
     "\u0001% increased Attack Speed if you have Blocked Recently": "ave b",
@@ -2417,7 +2416,7 @@
       "Skills used while Readied have \u0001% increased Area of Effect": "^sk",
       "Ready Stance has \u0001% less Movement Speed Penalty": "lty$",
       "Sword Skills used from Ready Stance have \u0001% chance to be Echoed": "oe",
-      "\u0001% increased Movement Speed Penalty while Readied": "22.*le",
+      "\u0001% reduced Movement Speed Penalty while Readied": "ied$",
       "\u0001% increased Spirit Reservation Efficiency of Skills": "rit ",
       "\u002B\u0001 to Strength": "\\\u002B.\u002Bgt",
       "\u0001% increased Surrounded Area of Effect": "d sur",
@@ -2441,7 +2440,6 @@
       "Adds \u0001 to \u0001 Lightning damage to Attacks": "16 li",
       "Adds \u0001 to \u0001 Physical Damage to Attacks": "0 ph",
       "When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item\u0027s power": "oy",
-      "\u0001% reduced Movement Speed Penalty while Readied": "0.\u002Blt",
       "Can have \u0001 additional Crafted Modifier": "ft",
       "\u0001% increased Chaos Damage": "s.d.ch",
       "Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers": "os m",
@@ -2733,7 +2731,7 @@
       "Purifies on Killing Blow": "ow$",
       "Skills used while Readied have \u0001% increased Area of Effect": "^sk",
       "Sword Skills used from Ready Stance have \u0001% chance to be Echoed": "oe",
-      "\u0001% increased Movement Speed Penalty while Readied": "3.*lt",
+      "\u0001% reduced Movement Speed Penalty while Readied": "lt",
       "Hits have \u0001% chance to refresh Bleeding Duration": "o r",
       "Your Sand Disks deal \u0001% more Damage against Frozen enemies": "^yo",
       "\u0001% increased Spirit Reservation Efficiency of Skills": "rit ",
@@ -2757,7 +2755,6 @@
       "Adds \u0001 to \u0001 Lightning damage to Attacks": "16 li",
       "Adds \u0001 to \u0001 Physical Damage to Attacks": "0 ph",
       "When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item\u0027s power": "ka",
-      "\u0001% reduced Movement Speed Penalty while Readied": "u.\u002Blt",
       "Can have \u0001 additional Crafted Modifier": "fte",
       "\u0001% increased Chaos Damage": "d cha",
       "Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers": "os m",
@@ -4456,7 +4453,7 @@
     "\u0001% increased Movement Speed\u0001\u00010\u000115-15\u0001\u0001% increased Movement Speed": "15% increased Movement Speed",
     "\u0001% increased Movement Speed\u0001\u00010\u000120-20\u0001\u0001% increased Movement Speed": "20% increased Movement Speed",
     "\u0001% increased Movement Speed\u0001\u00010\u000125-25\u0001\u0001% increased Movement Speed": "25% increased Movement Speed$",
-    "\u0001% increased Movement Speed\u0001\u00010\u000130-30\u0001\u0001% increased Movement Speed": "30% increased Movement Speed$",
+    "\u0001% increased Movement Speed\u0001\u00010\u000130-30\u0001\u0001% increased Movement Speed": "30% increased Movement Speed",
     "\u0001% increased Movement Speed\u0001\u00010\u000135-35\u0001\u0001% increased Movement Speed": "35% increased Movement Speed",
     "\u0001% increased Physical Damage\u0001\u00010\u000140-49\u0001\u0001% increased Physical Damage": "4\\d% increased Physical Damage",
     "\u0001% increased Physical Damage\u0001\u00010\u000185-109\u0001\u0001% increased Physical Damage": "(8[5-9]|9\\d|10\\d).*d ph",
@@ -4945,7 +4942,6 @@
     "\u0001% increased Mana Regeneration Rate\u0001\u00010\u000160-69,90-104\u0001\u0001% increased Mana Regeneration Rate": "([69]\\d|10[0-4])\\(\\d\u002B-\\d\u002B\\)% increased Mana Regeneration Rate",
     "\u0001% increased Mana Regeneration Rate\u0001\u00010\u000130-40\u0001\u0001% increased Mana Regeneration Rate": "(3\\d|40)% increased Mana Regeneration Rate",
     "\u0001% increased Mana Regeneration Rate while stationary\u0001\u00010\u000140-50\u0001\u0001% increased Mana Regeneration Rate while stationary": "\\d\\d.*eg.\u002Bry",
-    "\u0001% increased Movement Speed Penalty while Readied\u0001\u00010\u000114-22,20-30\u0001\u0001% increased Movement Speed Penalty while Readied": "\\d\\d.*i.\u002Blty",
     "\u0001% increased Parried Debuff Duration\u0001\u00010\u000125-35\u0001\u0001% increased Parried Debuff Duration": "\\d\\d.*35.\u002Beb",
     "\u0001% increased Parried Debuff Magnitude\u0001\u00010\u000120-30\u0001\u0001% increased Parried Debuff Magnitude": "\\d\\d.*ff m",
     "\u0001% increased Presence Area of Effect\u0001\u00010\u000136-45\u0001\u0001% increased Presence Area of Effect": "(3[6-9]|4[0-5]).*sed pre",
@@ -6371,7 +6367,6 @@
     "\u0001% increased Magnitude of Damaging Ailments you inflict\u0001One Hand Sword\u00010\u000120-30\u0001\u0001% increased Magnitude of Damaging Ailments you inflict": "(2\\d|30)% increased Magnitude of Damaging Ailments you inflict",
     "\u0001% increased Magnitude of Damaging Ailments you inflict\u0001One Hand Sword\u00010\u000131-45\u0001\u0001% increased Magnitude of Damaging Ailments you inflict": "(3[1-9]|4[0-5]).*ts y",
     "\u0001% increased Mana Cost Efficiency of Channelling Skills\u0001One Hand Sword\u00010\u00017-15\u0001\u0001% increased Mana Cost Efficiency of Channelling Skills": "(\\d|\\d\\d).*f ch",
-    "\u0001% increased Movement Speed Penalty while Readied\u0001One Hand Sword\u00010\u000114-22\u0001\u0001% increased Movement Speed Penalty while Readied": "\\d\\d.*22.*le",
     "\u0001% increased Spirit Reservation Efficiency of Skills\u0001One Hand Sword\u00010\u00015-10\u0001\u0001% increased Spirit Reservation Efficiency of Skills": "(\\d|\\d\\d).*rit ",
     "\u0001% increased Surrounded Area of Effect\u0001One Hand Sword\u00010\u000110-20\u0001\u0001% increased Surrounded Area of Effect": "\\d\\d.*d sur",
     "\u0001% of Skill Mana Costs Converted to Life Costs\u0001One Hand Sword\u00010\u000115-20\u0001\u0001% of Skill Mana Costs Converted to Life Costs": "\\d\\d.*rte",
@@ -7065,7 +7060,6 @@
     "\u0001% increased Magnitude of Damaging Ailments you inflict\u0001Two Hand Sword\u00010\u000120-30\u0001\u0001% increased Magnitude of Damaging Ailments you inflict": "(2\\d|30).*ts y",
     "\u0001% increased Magnitude of Damaging Ailments you inflict\u0001Two Hand Sword\u00010\u000131-45\u0001\u0001% increased Magnitude of Damaging Ailments you inflict": "(3[1-9]|4[0-5])% increased Magnitude of Damaging Ailments you inflict",
     "\u0001% increased Mana Cost Efficiency of Channelling Skills\u0001Two Hand Sword\u00010\u000110-20\u0001\u0001% increased Mana Cost Efficiency of Channelling Skills": "\\d\\d.*f ch",
-    "\u0001% increased Movement Speed Penalty while Readied\u0001Two Hand Sword\u00010\u000120-30\u0001\u0001% increased Movement Speed Penalty while Readied": "\\d\\d.*3.*lt",
     "\u0001% increased Spirit Reservation Efficiency of Skills\u0001Two Hand Sword\u00010\u00015-10\u0001\u0001% increased Spirit Reservation Efficiency of Skills": "(\\d|\\d\\d).*rit ",
     "\u0001% increased Surrounded Area of Effect\u0001Two Hand Sword\u00010\u000115-25\u0001\u0001% increased Surrounded Area of Effect": "\\d\\d.*5.\u002Brr",
     "\u0001% of Skill Mana Costs Converted to Life Costs\u0001Two Hand Sword\u00010\u000115-20\u0001\u0001% of Skill Mana Costs Converted to Life Costs": "\\d\\d.*rte",
@@ -11075,6 +11069,11 @@
           "Value": "20"
         },
         {
+          "Lo": 30,
+          "Hi": 30,
+          "Value": "30"
+        },
+        {
           "Lo": 35,
           "Hi": 35,
           "Value": "35"
@@ -13616,22 +13615,6 @@
           "Lo": 30,
           "Hi": 40,
           "Value": "3\\d|40"
-        }
-      ],
-      "UnionValues": {}
-    },
-    "\u0001% increased Movement Speed Penalty while Readied\u0001": {
-      "Template": "{0}.*i.\u002Blty",
-      "Tiers": [
-        {
-          "Lo": 14,
-          "Hi": 22,
-          "Value": "\\d\\d"
-        },
-        {
-          "Lo": 20,
-          "Hi": 30,
-          "Value": "\\d\\d"
         }
       ],
       "UnionValues": {}
@@ -40845,7 +40828,6 @@
       "ManaRegeneration1\u0001ManaRegeneration2\u0001ManaRegeneration3\u0001ManaRegeneration4\u0001ManaRegeneration5\u0001ManaRegeneration6\u0001ManaRegenerationTwoHand1\u0001ManaRegenerationTwoHand2\u0001ManaRegenerationTwoHand3\u0001ManaRegenerationTwoHand4\u0001ManaRegenerationTwoHand5\u0001ManaRegenerationTwoHand6",
       "AbyssModBeltKurgalSuffixManaRegenerationRate",
       "AbyssModBootsKurgalSuffixManaRegenerationStationary",
-      "AbyssMod1HSwordUlamanSuffixReadyStanceMovementPenaltyReduction\u0001AbyssMod2HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
       "AbyssModShieldUlamanSuffixParryDebuffDuration",
       "AbyssModShieldUlamanSuffixParryDebuffMagnitude",
       "PresenceRadius1\u0001PresenceRadius2\u0001PresenceRadius3\u0001PresenceRadius4",
@@ -41535,7 +41517,6 @@
       "AbyssMod1HSwordUlamanPrefixSkillFromReadyStanceDamage",
       "AbyssMod1HSwordUlamanPrefixDamagingAilmentMagnitude",
       "AbyssMod1HSwordUlamanSuffixDamagingAilmentDuration",
-      "AbyssMod1HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
       "AbyssMod1HSwordAmanamuPrefixAttackDamageWhileSurrounded",
       "AbyssMod1HSwordAmanamuPrefixSkillFromReadyStanceAreaOfEffect",
       "AbyssMod1HSwordAmanamuSuffixSkillFromReadyStanceEchoChance",
@@ -41724,7 +41705,6 @@
       "AbyssMod2HSwordUlamanPrefixSkillFromReadyStanceDamage",
       "AbyssMod2HSwordUlamanPrefixDamagingAilmentMagnitude",
       "AbyssMod2HSwordUlamanSuffixDamagingAilmentDuration",
-      "AbyssMod2HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
       "AbyssMod2HSwordAmanamuPrefixAttackDamageWhileSurrounded",
       "AbyssMod2HSwordAmanamuPrefixSkillFromReadyStanceAreaOfEffect",
       "AbyssMod2HSwordAmanamuSuffixSkillFromReadyStanceEchoChance",
@@ -43172,7 +43152,6 @@
         "AbyssMod1HSwordUlamanSuffixDamagingAilmentDuration",
         "DamagingAilmentMagnitude1\u0001DamagingAilmentMagnitude2",
         "AbyssMod1HSwordKurgalSuffixChannelingSkillManaCostEfficiency",
-        "AbyssMod1HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
         "AbyssModGenWeaponAmanamuSuffixSpiritReservationEfficiency",
         "AbyssMod1HSwordAmanamuSuffixSurroundedAreaOfEffect",
         "AbyssModGenWeaponUlamanSuffixSkillCostConvertedToLife",
@@ -43358,7 +43337,6 @@
         "AbyssModAllMacesKurgalSuffixCostEfficiencyOfAttackSkills\u0001AbyssModGenWeaponKurgalSuffixAttackCostEfficiency",
         "AbyssMod1HSwordUlamanSuffixDamagingAilmentDuration\u0001AbyssMod2HSwordUlamanSuffixDamagingAilmentDuration",
         "AbyssMod1HSwordKurgalSuffixChannelingSkillManaCostEfficiency\u0001AbyssMod2HSwordKurgalSuffixChannelingSkillManaCostEfficiency",
-        "AbyssMod1HSwordUlamanSuffixReadyStanceMovementPenaltyReduction\u0001AbyssMod2HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
         "ItemFoundRarityIncrease1\u0001ItemFoundRarityIncrease2\u0001ItemFoundRarityIncrease3",
         "AbyssModBodyArmourAmanamuSuffixSpiritReservationEfficiency\u0001AbyssModGenWeaponAmanamuSuffixSpiritReservationEfficiency\u0001AbyssModHelmAmanamuSuffixSpiritReservationEfficiency",
         "AbyssMod1HSwordAmanamuSuffixSurroundedAreaOfEffect\u0001AbyssMod2HSwordAmanamuSuffixSurroundedAreaOfEffect",
@@ -44021,7 +43999,6 @@
         "AbyssMod2HSwordUlamanSuffixDamagingAilmentDuration",
         "DamagingAilmentMagnitude1\u0001DamagingAilmentMagnitude2",
         "AbyssMod2HSwordKurgalSuffixChannelingSkillManaCostEfficiency",
-        "AbyssMod2HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
         "AbyssModGenWeaponAmanamuSuffixSpiritReservationEfficiency",
         "AbyssMod2HSwordAmanamuSuffixSurroundedAreaOfEffect",
         "AbyssModGenWeaponUlamanSuffixSkillCostConvertedToLife",
@@ -44201,7 +44178,6 @@
         "AbyssModAllMacesKurgalSuffixCostEfficiencyOfAttackSkills\u0001AbyssModGenWeaponKurgalSuffixAttackCostEfficiency",
         "AbyssMod1HSwordUlamanSuffixDamagingAilmentDuration\u0001AbyssMod2HSwordUlamanSuffixDamagingAilmentDuration",
         "AbyssMod1HSwordKurgalSuffixChannelingSkillManaCostEfficiency\u0001AbyssMod2HSwordKurgalSuffixChannelingSkillManaCostEfficiency",
-        "AbyssMod1HSwordUlamanSuffixReadyStanceMovementPenaltyReduction\u0001AbyssMod2HSwordUlamanSuffixReadyStanceMovementPenaltyReduction",
         "AbyssModBodyArmourAmanamuSuffixSpiritReservationEfficiency\u0001AbyssModGenWeaponAmanamuSuffixSpiritReservationEfficiency\u0001AbyssModHelmAmanamuSuffixSpiritReservationEfficiency",
         "AbyssMod1HSwordAmanamuSuffixSurroundedAreaOfEffect\u0001AbyssMod2HSwordAmanamuSuffixSurroundedAreaOfEffect",
         "AbyssModGenWeaponUlamanSuffixSkillCostConvertedToLife\u0001AbyssModQuiverUlamanSuffixAttackCostConvertedToLifeCost",

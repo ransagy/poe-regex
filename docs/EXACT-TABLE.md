@@ -19,10 +19,12 @@ Status: `docs/CANDIDATE-STATUS-poe2.json`
 Proof: `docs/CANDIDATE-PROOF-poe2.json`  
 Table: `data/catalogs/poe2.fragments.json`
 
-The current table is `dataVersion: 1.0.0.4.3`. That export changes modifier,
-mod-to-base, stat-description, and stat-value-handler inputs but not the
-shipped catalog or vendor corpus, so every fragment, class scope, range plan,
-min-capability mark, and count below is unchanged from 1.0.0.3.3.
+The current table is `dataVersion: 1.0.0.5.2`. That export changes base items,
+modifiers, mod-to-base, stat-description, stat-value-handler, and stats-by-file
+inputs. It removes one covered augment target and changes the two desecrated
+sword Ready Stance movement-penalty mods from increased to reduced penalty;
+the changed pattern solves to compact proven forms (`died$` global, `ied$` One
+Hand Sword, `lt` Two Hand Sword). All other scopes keep their 1.0.0.4.3 forms.
 
 ## Model and policy
 
@@ -60,14 +62,14 @@ safe for both.
 ## Artifact coverage
 
 ```text
-882 families · 1163 patterns · 2979 scope groups · 4708 expanded proof scopes · 0 unresolved
+881 families · 1162 patterns · 2976 scope groups · 4705 expanded proof scopes · 0 unresolved
 bound-limited: 0
 ```
 
 | Scope | Rows |
 |---|---:|
-| Global | 1163 |
-| Class | 2278 |
+| Global | 1162 |
+| Class | 2276 |
 | Per-class | 1267 |
 
 Each expanded scope is independently checked for a shorter candidate.
@@ -75,9 +77,9 @@ Each expanded scope is independently checked for a shorter candidate.
 ## Applied table
 
 ```text
-823 global patterns · 27 classes · 3315 class fragments · 0 unresolved
-6,139 precomputed exact tier ranges (`RangeFragments`)
-848 composable tier value/template plans (`TierRangePlans`)
+822 global patterns · 27 classes · 3313 class fragments · 0 unresolved
+6,136 precomputed exact tier ranges (`RangeFragments`)
+847 composable tier value/template plans (`TierRangePlans`)
 ```
 
 Examples:
@@ -115,7 +117,7 @@ released classes only.
 ## Proof status
 
 ```text
-4708 / 4708 expanded scopes checked
+4705 / 4705 expanded scopes checked
 0 shorter candidates
 shortestProven: true
 ```
@@ -134,9 +136,9 @@ dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- \
 
 ```text
 runtime: local stability pass
-matrix:  882 families · 1163 patterns · 2979 scope groups
-table:   823 global · 27 classes · 3315 class fragments
-proof:   4708 / 4708 · 0 failures
+matrix:  881 families · 1162 patterns · 2976 scope groups
+table:   822 global · 27 classes · 3313 class fragments
+proof:   4705 / 4705 · 0 failures
 ```
 
 The pass keeps every current fragment that still passes the exact oracle and
@@ -146,9 +148,9 @@ when the solver, grammar, or corpus changes, and is not used for an ordinary
 catalog refresh: multi-line patterns can otherwise produce a line-crossing
 fragment that the query shape validator rejects.
 
-- Expanded scopes: 4708 / 4708, all proven.
+- Expanded scopes: 4705 / 4705, all proven.
 - Chosen length: proven on every scope.
-- Table: 823 global patterns, 27 classes, 3315 class fragments, 0 unresolved.
+- Table: 822 global patterns, 27 classes, 3313 class fragments, 0 unresolved.
 - Equal-length ties are resolved deterministically by the current run.
 
 The exact string is not canonical across equal-length solutions by design;
