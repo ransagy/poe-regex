@@ -1,14 +1,14 @@
 # PoE2 1.0 data prep
 
-_Last checked: 2026-12-17._
+_Last checked: 2026-12-18._
 
-ExileData publishes the `1.0.0.5.2` PoE2 export; RePoE publishes `1.0.0.5`.
+ExileData publishes the `1.0.0.5.3` PoE2 export; RePoE publishes `1.0.0.5.2`.
 The catalog remains on ExileData for PoE2; moving back to RePoE would be a
 separate source decision.
 
 ## Current build
 
-The 1.0.0.5.2 catalog has 27 playable classes and 2,392 mods. The exact table
+The 1.0.0.5.3 catalog has 27 playable classes and 2,392 mods. The exact table
 has 822 global patterns, 27 classes, 3,313 class fragments, and 0 unresolved
 scopes; the matrix proof covers 4,705 scopes. The four graduated classes have
 the expected mod coverage; Claw, Flail, One Hand Axe, and Two Hand Axe have
@@ -65,6 +65,13 @@ penalty pattern solves to `died$` globally, `ied$` on One Hand Sword, and `lt`
 on Two Hand Sword. The 3,313 class fragments reflect the removed old
 increased-penalty class entries.
 
+1.0.0.5.3 is a metadata-only ExileData export generated
+2026-12-18T01:41:41.724Z (1.0.0c Hotfix 4 and Hotfix 5 notes are newer than
+this export). All nine builder inputs are byte-identical to 1.0.0.5.2; the
+rebuilt catalog, vendor corpus, exact table, matrix, proof, and status keep the
+same counts, fragments, range plans, and 4,705/4,705 proven scopes apart from
+`dataVersion` and generation metadata.
+
 ## Sources
 
 - Patch notes: 1.0.0b (2026-12-14) <https://pathofexile2.com/community/post/8442>,
@@ -73,10 +80,12 @@ increased-penalty class entries.
   1.0.0c (2026-12-17) <https://pathofexile2.com/community/post/12865>,
   1.0.0c Hotfix (2026-12-17) <https://pathofexile2.com/community/post/13080>,
   1.0.0c Hotfix 2 (2026-12-17) <https://pathofexile2.com/community/post/13417>,
-  and 1.0.0c Hotfix 3 (2026-12-17) <https://pathofexile2.com/community/post/13854>
+  and 1.0.0c Hotfix 3 (2026-12-17) <https://pathofexile2.com/community/post/13854>,
+  1.0.0c Hotfix 4 (2026-12-18) <https://pathofexile2.com/community/post/15301>,
+  and 1.0.0c Hotfix 5 (2026-12-18) <https://pathofexile2.com/community/post/15409>
 - Full Release Item Filter Information:
   <https://pathofexile2.com/news/1420>
-- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.5.2/>
+- ExileData PoE2 export: <https://data.exiledata.dev/poe2/1.0.0.5.3/>
 - Passive tree export 1.0.0:
   <https://github.com/grindinggear/poe2-skilltree-export/releases/tag/1.0.0>
 - RePoE PoE2 export: <https://repoe-fork.github.io/poe2/>
@@ -162,7 +171,7 @@ and `GameItemClasses.IsInGame`, so gated axes/claws/flails cannot leak into
 
    ```sh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- fetch \
-     --source exiledata --version 1.0.0.5.2 --refresh
+     --source exiledata --version 1.0.0.5.3 --refresh
    dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- data-audit \
      --source exiledata --check --out /tmp/opencode/exiledata-audit.md
    ```

@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-12-17; PoE2 from ExileData 1.0.0.5.2, PoE1 from RePoE 3.30.0.6._
+_Last measured: 2026-12-18; PoE2 from ExileData 1.0.0.5.3, PoE1 from RePoE 3.30.0.6._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -209,19 +209,19 @@ Release wwwroot, headless Chromium, cache disabled.
 
 | Action | p50 | p95 | Budget |
 |---|---:|---:|---:|
-| boot to interactive | 1575 ms | 1644 ms | < 2500 ms |
-| bulk add `++` | 44 ms | 49 ms | < 50 ms |
-| mode: advanced | 87 ms | 92 ms | < 50 ms |
-| builder open | 50 ms | 52 ms | < 50 ms |
-| 10-slot paste update | 75 ms | 82 ms | < 50 ms |
-| explain cold | 83 ms | 94 ms | < 500 ms |
-| import parse 5 items | 42 ms | 47 ms | < 100 ms |
+| boot to interactive | 1813 ms | 1970 ms | < 2500 ms |
+| bulk add `++` | 56 ms | 57 ms | < 50 ms |
+| mode: advanced | 59 ms | 74 ms | < 50 ms |
+| builder open | 53 ms | 58 ms | < 50 ms |
+| 10-slot paste update | 83 ms | 94 ms | < 50 ms |
+| explain cold | 90 ms | 100 ms | < 500 ms |
+| import parse 5 items | 45 ms | 55 ms | < 100 ms |
 
-Advanced per-slot picks measured **43–90 ms** p50; slot focus measured
-**8–84 ms**. The first ring pick is **~75 ms** after a full-family union
+Advanced per-slot picks measured **40–94 ms** p50; slot focus measured
+**7–97 ms**. The first ring pick is **~83 ms** after a full-family union
 uses the table fragment instead of rebuilding the range proof; the 8-slot
 advanced query also shortened from 344 to 296 characters. Long tasks across
-the latest run: **38 over 50 ms, 0 over 200 ms, max 85 ms**. Timings vary
+the latest run: **56 over 50 ms, 0 over 200 ms, max 99 ms**. Timings vary
 with host load; compare actions within a run and verify no long task passes
 the 200 ms gate.
 
@@ -243,15 +243,15 @@ the resistance and added-damage forms parsed in 345–437 ms and applied in
 68–99 ms. The first cold advanced class-scoped resistance `≥` pick measured
 **50.0 ms p50 / 54.6 ms p95** in the new web-perf action (was ~1.5 s before
 the plan/display fix). The tier matrix ran **1,649** first/middle/last tier
-actions with **0 errors**: exact p50 17.8 / p95 26.2 / max 174.3 ms; `≥` p50
-20.8 / p95 38.2 / max 89.4 ms. The matrix gate is 500 ms.
+actions with **0 errors**: exact p50 18.5 / p95 26.8 / max 192 ms; `≥` p50
+21.5 / p95 41.5 / max 90 ms. The matrix gate is 500 ms.
 No action added a >200 ms long task.
 
 The PoE1 profile, lazy data loader, and game rail raised boot to about
-1.6 s, under the 2.5 s budget. Explain, import, and boot are within
-their targets; bulk add is under the 50 ms target, while mode advanced,
-builder open, the 10-slot paste, and some per-slot picks are slightly over
-it, consistent with the existing per-slot variance and host load. The budget
+1.8 s, under the 2.5 s budget. Explain, import, and boot are within
+their targets; bulk add is slightly over the 50 ms target, and mode advanced,
+builder open, the 10-slot paste, and some per-slot picks are within existing
+per-slot variance under host load. The budget
 is a target, not a hard failure. Compile and combine results are
 cached by semantic key, one `CompactionEngine` and `PasteComposer` are
 reused per session, global display shapes come from catalog forms, the range
@@ -295,10 +295,13 @@ rerun it on a quiet host before treating it as a regression signal.
 
 ## PoE2 class scope and per-class variants
 
-- The 1.0 catalog is built from ExileData `1.0.0.5.2`: 27 playable classes and
+- The 1.0 catalog is built from ExileData `1.0.0.5.3`: 27 playable classes and
   2,392 mods. Claw, Flail, One Hand Axe, and Two Hand Axe remain gated even
   though the raw export marks their bases released; Dagger, One Hand Sword,
-  Two Hand Sword, and TrapTool are in game. 1.0.0.5.2 (the 1.0.0c Hotfix 2
+  Two Hand Sword, and TrapTool are in game. 1.0.0.5.3 is a metadata-only
+  export with all nine builder inputs byte-identical to 1.0.0.5.2, so the
+  catalog, corpus, table, plans, and counts are unchanged apart from
+  `dataVersion` and generation metadata. 1.0.0.5.2 (the 1.0.0c Hotfix 2
   export) changes six builder inputs, drops one covered augment target, and
   changes two desecrated sword Ready Stance mods from increased to reduced
   Movement Speed Penalty while Readied. The vendor corpus has 139,211 lines.

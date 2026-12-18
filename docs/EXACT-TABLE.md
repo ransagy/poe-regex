@@ -19,12 +19,10 @@ Status: `docs/CANDIDATE-STATUS-poe2.json`
 Proof: `docs/CANDIDATE-PROOF-poe2.json`  
 Table: `data/catalogs/poe2.fragments.json`
 
-The current table is `dataVersion: 1.0.0.5.2`. That export changes base items,
-modifiers, mod-to-base, stat-description, stat-value-handler, and stats-by-file
-inputs. It removes one covered augment target and changes the two desecrated
-sword Ready Stance movement-penalty mods from increased to reduced penalty;
-the changed pattern solves to compact proven forms (`died$` global, `ied$` One
-Hand Sword, `lt` Two Hand Sword). All other scopes keep their 1.0.0.4.3 forms.
+The current table is `dataVersion: 1.0.0.5.3`. All nine builder inputs are
+byte-identical to 1.0.0.5.2, so the shipped fragments, class scopes, range
+plans, min-capability marks, and counts below are unchanged apart from
+`dataVersion` and generation metadata.
 
 ## Model and policy
 

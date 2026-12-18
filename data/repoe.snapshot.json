@@ -2,11 +2,11 @@
   "game": "poe2",
   "export": "poe2",
   "sourceKind": "exiledata",
-  "source": "https://data.exiledata.dev/poe2/1.0.0.5.2",
-  "sourceVersion": "1.0.0.5.2",
-  "generatedAt": "2026-12-17T06:36:15.679Z",
-  "downloadedAt": "2026-12-17T13:23:09.1013219Z",
-  "dataVersion": "1.0.0.5.2",
+  "source": "https://data.exiledata.dev/poe2/1.0.0.5.3",
+  "sourceVersion": "1.0.0.5.3",
+  "generatedAt": "2026-12-18T01:41:41.724Z",
+  "downloadedAt": "2026-12-18T10:14:04.0198026Z",
+  "dataVersion": "1.0.0.5.3",
   "files": [
     {
       "path": "augments.min.json",
