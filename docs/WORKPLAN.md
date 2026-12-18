@@ -1,6 +1,6 @@
 # Workplan
 
-_Last updated: 2026-12-17._
+_Last updated: 2026-12-18._
 
 Current planned and parked work. Behavior is documented in
 [`DESIGN.md`](DESIGN.md), [`EXACT-TABLE.md`](EXACT-TABLE.md), and
@@ -12,12 +12,15 @@ Current planned and parked work. Behavior is documented in
 - Production: <https://renlys.tools>. The live commit is in
   `/build-info.json`. The Pages project is the internal `renlys-recipes`
   project.
-- PoE2 1.0 data refresh: the catalog ships from ExileData `1.0.0.5.2`; RePoE
-  publishes `1.0.0.5` and a source switch would be separate. The 1.0 catalog
+- PoE2 1.0 data refresh: the catalog ships from ExileData `1.0.0.5.3`; RePoE
+  publishes `1.0.0.5.2` and a source switch would be separate. The 1.0 catalog
   has 27 playable classes and 2,392 mods; the vendor corpus has 139,211 lines.
   The exact table has 822 global patterns, 27 classes, and 3,313 class
   fragments with 0 unresolved; the proof covers 4,705/4,705 scopes with 0
-  failures and `shortestProven: true`. 1.0.0.5.2 changes six builder inputs
+  failures and `shortestProven: true`. 1.0.0.5.3 is a metadata-only export:
+  all nine builder inputs match 1.0.0.5.2 byte-for-byte, so the catalog,
+  corpus, table, plans, and counts are unchanged apart from `dataVersion` and
+  generation metadata. 1.0.0.5.2 changes six builder inputs
   (`base_items`, `mods`, `mods_by_base`, `stat_descriptions`,
   `stat_value_handlers`, `stats_by_file`), drops one augment target now covered
   by the desecrated family, and changes two desecrated sword Ready Stance mods

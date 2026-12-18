@@ -57,14 +57,11 @@ dotnet run --project tools/PoeRegex.Data.Build --configuration Release -- poe1-s
 
 ## PoE2 files
 
-The current 1.0.0.5.2 catalog uses the ExileData secondary source; RePoE now
-publishes 1.0.0.5. The 1.0.0.5.2 export changes `base_items.min.json`,
-`mods.min.json`, `mods_by_base.min.json`,
-`stat_translations/stat_descriptions.min.json`, `stat_value_handlers.min.json`,
-and `stats_by_file.min.json`; the other three builder inputs are byte-identical.
-The rebuilt catalog drops one covered augment effect, updates two desecrated
-sword Ready Stance movement-penalty mods from increased to reduced penalty,
-and regenerates the exact table and proof. The table below names the same nine
+The current 1.0.0.5.3 catalog uses the ExileData secondary source; RePoE now
+publishes 1.0.0.5.2. The 1.0.0.5.3 export is metadata-only: all nine builder
+inputs are byte-identical to 1.0.0.5.2, so the catalog, vendor corpus, exact
+table, proof, and counts keep the same fragments and values apart from
+`dataVersion` and generation metadata. The table below names the same nine
 files in both exports. See
 [`POE2-1.0-DATA-PREP.md`](POE2-1.0-DATA-PREP.md) for the class changes and
 refresh checklist.

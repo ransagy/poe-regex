@@ -1,26 +1,26 @@
 {
   "game": "poe2",
-  "dataVersion": "1.0.0.5.2",
+  "dataVersion": "1.0.0.5.3",
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-12-17 13:34:08Z",
-  "matrixGenerated": "2026-12-17 13:29:29Z",
+  "generatedAt": "2026-12-18 10:19:54Z",
+  "matrixGenerated": "2026-12-18 10:14:59Z",
   "files": {
     "catalog": {
       "path": "data/catalogs/poe2.catalog.json",
       "bytes": 1411635,
-      "sha256": "430ccdb87b9a9346408397174107847180e283ac4d1fd96ab9fb1540fd857bbb"
+      "sha256": "475e9f8e5f81d78e250e618f8df7f1999fd54de4dbd7f3def406ea3f74e1d430"
     },
     "matrix": {
       "path": "docs/CANDIDATE-MATRIX-poe2.html",
-      "bytes": 1997989,
-      "sha256": "8c2a0eb94cf484dce50b3cc8f993d479dc52ad5e2380ab2d1880bae4f5e773e6"
+      "bytes": 1998632,
+      "sha256": "4264a35cd51db9aebbec838b66fa505884ad756edb42407b7aacfaf329a7a678"
     },
     "table": {
       "path": "data/catalogs/poe2.fragments.json",
       "bytes": 2449146,
-      "sha256": "63cce64ae10551e7ac9d2b37e6261a2a964e4988f674cd1ccd0cd8ebf1e8fb71"
+      "sha256": "67df8dbcbe0546ab988a58d727c2ea2862ba0c8460a5345be2504cacc780c31c"
     }
   },
   "matrix": {
@@ -28,16 +28,14 @@
     "patterns": 1162,
     "scopes": 2976,
     "coverage": {
-      "class/current-only": 976,
-      "class/strict": 2,
-      "global/current-only": 1161,
-      "global/strict": 1,
+      "class/current-only": 978,
+      "global/current-only": 1162,
       "per-class/current-only": 836
     },
     "bounds": {
       "250": 2976
     },
-    "boundCompleteCurrentOnly": 2973,
+    "boundCompleteCurrentOnly": 2976,
     "longCurrentOnlyCount": 0,
     "longCurrentOnly": []
   },
@@ -89,7 +87,7 @@
       "path": "docs/CANDIDATE-PROOF-poe2.json",
       "grammarVersion": "quoted-shortest-v1",
       "targetModel": "advanced-ranges-v1",
-      "matrixSha256": "8c2a0eb94cf484dce50b3cc8f993d479dc52ad5e2380ab2d1880bae4f5e773e6",
+      "matrixSha256": "4264a35cd51db9aebbec838b66fa505884ad756edb42407b7aacfaf329a7a678",
       "checkedScopes": 4705,
       "workScopes": 4705,
       "failed": 0,
