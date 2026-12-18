@@ -828,14 +828,52 @@ public sealed class QueryReconstructionService
     }
 
     /// <summary>One multi-name pick in the picker's canonical tier-or-better order.</summary>
-    private static WantedMod NamePickFor(ModFamily family, ModTier tier, string? itemClass)
+    private WantedMod NamePickFor(ModFamily family, ModTier tier, string? itemClass)
     {
         var anchor = itemClass is null
             ? tier.Anchor
             : tier.Members.FirstOrDefault(m => m.Classes.Contains(itemClass, StringComparer.Ordinal))
               ?? tier.Anchor;
-        return new WantedMod(anchor.Id, Names: family.NamesFrom(tier));
+        return AttachRangeMetadata(
+            new WantedMod(anchor.Id, Names: family.NamesFrom(tier)), itemClass);
     }
+
+    /// <summary>
+    /// Name picks carry the tier's range ids as metadata so an optional
+    /// min/max can AND with the name. This does not change the stored
+    /// representation (it stays a name pick).
+    /// </summary>
+    internal WantedMod AttachRangeMetadata(
+        WantedMod pick, string? itemClass, ModFamily? family = null, ModTier? tier = null)
+    {
+        if (!pick.IsNamePick || pick.RangeModIds is { Count: > 0 } ||
+            pick.Names is not { Count: > 0 } names)
+            return pick;
+        family ??= _engine.FamilyFor(pick, itemClass);
+        if (family is null || family.Source is
+            "desecrated" or "implicit" or "corrupted" or "augment" or "bonded")
+            return pick;
+        var up = names.Count > 1;
+        tier ??= !up
+            ? family.Tiers.FirstOrDefault(t =>
+                  t.Name.Length > 0 &&
+                  string.Equals(t.Name, names[0], StringComparison.Ordinal) &&
+                  t.MemberIds.Contains(pick.ModId))
+              ?? family.Tiers.FirstOrDefault(t =>
+                  t.Name.Length > 0 &&
+                  string.Equals(t.Name, names[0], StringComparison.Ordinal))
+            : family.Tiers.FirstOrDefault(t =>
+                t.Name.Length > 0 &&
+                SameNameSet(family.NamesFrom(t), names));
+        if (tier is null) return pick;
+        var rangeIds = _engine.TierRangePick(family, tier, up)?.RangeModIds;
+        return rangeIds is { Count: > 0 } ? pick with { RangeModIds = rangeIds } : pick;
+    }
+
+    private static bool SameNameSet(IReadOnlyList<string> left, IReadOnlyList<string> right) =>
+        left.Count == right.Count &&
+        left.OrderBy(x => x, StringComparer.Ordinal)
+            .SequenceEqual(right.OrderBy(x => x, StringComparer.Ordinal), StringComparer.Ordinal);
 
     private bool TryCanonicalNameSet(
         IReadOnlyList<string> names, string? itemClass, out WantedMod? pick)
@@ -1010,7 +1048,8 @@ public sealed class QueryReconstructionService
             .OrderBy(m => m.Family, StringComparer.Ordinal)
             .ThenBy(m => m.Id, StringComparer.Ordinal)
             .First();
-        pick = new WantedMod(representative.Id, Names: names);
+        pick = AttachRangeMetadata(
+            new WantedMod(representative.Id, Names: names), itemClass);
         return true;
     }
 

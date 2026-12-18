@@ -357,6 +357,10 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     /// <summary>The fragment one pick compiles to on its own (cached).</summary>
     public string? PickFragment(WantedMod pick, string? cls) => engine.PickFragment(pick, cls);
 
+    /// <summary>Every positive fragment a pick contributes, including required range groups.</summary>
+    public IReadOnlyList<string> PickFragments(WantedMod pick, string? cls) =>
+        engine.PickFragments(pick, cls);
+
     public string? ExcludeFragment(string exc) => engine.ExcludeFragment(exc);
 
     public bool IsHot(int index) => _hot.Contains(index);
@@ -455,9 +459,9 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         EngineService engine, WorkbenchState state)
     {
         if (state.Mode != "advanced")
-            return (engine.CompilePicks(
+            return (engine.CompilePicksOptimized(
                 state.Global.Included, state.Global.Excluded, state.Global.MatchAll, null,
-                state.ExternalIncludes), null);
+                state.ExternalIncludes).Result, null);
 
         var active = state.ActiveSlots();
         if (active.Count == 0) return (null, null);
@@ -471,7 +475,8 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             active.SelectMany(s => state.CriteriaFor(s).Excluded)
                 .Concat(state.Global.Excluded).Distinct(StringComparer.Ordinal),
             allowOverflow: true,
-            externalIncludes: state.ExternalIncludes);
+            externalIncludes: state.ExternalIncludes,
+            optimize: true);
         return (null, paste);
     }
 }
