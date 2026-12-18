@@ -17,7 +17,7 @@ public class CompatibilityTests
     private static readonly string Root =
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
 
-    private static EngineService Poe1Engine()
+    private static GameData Poe1Data()
     {
         var dir = Path.Combine(Root, "data", "catalogs");
         var catalog = new FileCatalogSource(Path.Combine(dir, "poe1.catalog.json")).Load();
@@ -27,7 +27,45 @@ public class CompatibilityTests
         var vendor = JsonSerializer.Deserialize(
             File.ReadAllText(Path.Combine(dir, "poe1.vendor-corpus.json")),
             CatalogJsonContext.Default.VendorCorpusFile)!;
-        return new EngineService(new GameData(catalog, table, vendor));
+        return new GameData(catalog, table, vendor);
+    }
+
+    private static EngineService Poe1Engine() => new(Poe1Data());
+
+    [Fact]
+    public void GameSwitch_ClearsTierExactnessCache()
+    {
+        var data = Poe1Data();
+        var engine = new EngineService();
+        var sharedKeys = new (string ClassId, string FamilyKey, string TierKey, bool Up)[]
+        {
+            ("Gloves", "FireDamage", "Heated", false),
+            ("Boots", "LocalEnergyShieldPercent", "Strong-Willed", true),
+            ("Dagger", "LocalColdDamage", "Chilled", true),
+            ("One Hand Sword", "LocalFireDamage", "Heated", false),
+        };
+        foreach (var shared in sharedKeys)
+        {
+            var family = ModFamilies.Group(engine.ModsForClass(shared.ClassId))
+                .First(f => f.Key == shared.FamilyKey);
+            var tier = family.Tiers.First(t => t.MergeKey == shared.TierKey);
+            engine.BestTierPick(family, tier, shared.Up, shared.ClassId);
+        }
+
+        engine.LoadGame(data);
+        var fresh = new EngineService(Poe1Data());
+        foreach (var shared in sharedKeys)
+        {
+            var switchedFamily = ModFamilies.Group(engine.ModsForClass(shared.ClassId))
+                .First(f => f.Key == shared.FamilyKey);
+            var switchedTier = switchedFamily.Tiers.First(t => t.MergeKey == shared.TierKey);
+            var freshFamily = ModFamilies.Group(fresh.ModsForClass(shared.ClassId))
+                .First(f => f.Key == shared.FamilyKey);
+            var freshTier = freshFamily.Tiers.First(t => t.MergeKey == shared.TierKey);
+            engine.BestTierPick(switchedFamily, switchedTier, shared.Up, shared.ClassId)
+                .Should().Be(fresh.BestTierPick(freshFamily, freshTier, shared.Up, shared.ClassId),
+                    $"{shared.ClassId}/{shared.FamilyKey}/{shared.TierKey} up={shared.Up}");
+        }
     }
 
     private static string Fixture(string name) =>

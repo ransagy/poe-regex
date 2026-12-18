@@ -54,18 +54,28 @@ counts and exact table are unchanged from 3.30.0.4:
   movement-speed tiers, Stallion’s or better, and the same tier set compile
   identically and independent of pick order. First-tier “or better” equals
   the family pick.
-- Tier picks in a multi-value family (movement speed, maximum life) use one
-  combined family+range fragment for both exact and up tiers. A single-value
-  family (`+1 Skills`) keeps the shorter affix-name form. The pick row shows
-  the explicit range, a full-family range uses the family label, a legacy
-  name-up row shows the compact equivalent range
+- Tier picks use one combined family+range fragment when the exact/up span
+  cannot match another tier. Overlapping exact tiers use the affix name and
+  overlapping up tiers use the exact name set; a single-value family
+  (`+1 Skills`) keeps the shorter affix-name form. A range pick row shows the
+  explicit range, a full-family range uses the family label, a legacy name-up
+  row shows the compact equivalent range
   (`= 20–35% increased Movement Speed`), and the breakdown shows the compiled
   term.
 - Min/max boxes appear when the pick covers more than one numeric value.
   A single fixed value (one fixed tier or `+1 Skills`) hides both; an exact
-  ranged tier in a multi-value family uses the range form, and a legacy exact
-  name pick converts on the first filter. Integer stats use whole numbers and
-  decimal stats keep the displayed precision.
+  name pick keeps the name and range ids on the first filter (including All
+  gear), and clearing the filter returns to the name. A legacy exact name
+  pick without range metadata gains those ids. Imported exact/up name picks
+  gain the same metadata. Requested bounds are normalized against the pick's
+  natural span: no-op/natural bounds render empty and out-of-span bounds are
+  cleared from state/input/label (including on restore), so input, label,
+  state, and query agree. The optimizer collapses a uniquely clamped min/max
+  to numeric-only range; in a multi-pick Any-of that collapse canonicalizes
+  the stored pick to the range term, while a non-unique compound pick is
+  rejected with a warning. A blocked or no-op input is reset to the effective
+  value. Integer stats use whole numbers and decimal stats keep the displayed
+  precision.
 - The range fragment is proven against the catalog: every matched line must
   be an allowed pattern and its first roll must sit inside the requested
   intervals. A range endpoint in `roll(low-high)` cannot satisfy the roll.
@@ -89,8 +99,23 @@ counts and exact table are unchanged from 3.30.0.4:
   converts to the family pick when clicked; first-tier “or better” stays an
   up range until the family row is used. Family and first-tier “or better”
   show the same natural bounds (empty, not a filter).
-- Entering a min/max on a family pick converts it to the canonical range
-  pick, so its label, tier marks, and actions stay range-aware.
+- Entering a min/max on a family pick keeps the family pick and attaches the
+  filter; the family row stays one family selection rather than converting
+  into N picked tiers. Only tiers whose roll spans can satisfy the filter are
+  marked. Natural bounds render empty; no-op bounds clear.
+- Exact/up name picks stay exact in the picker: their tier row is `picked`
+  with no `range` note, the up button is not in range state, and the chip
+  label remains the affix name (with a filtered equivalent-range detail for
+  up sets). Range metadata on a name pick is only for optional filters.
+- All-of is legal only when one item can satisfy every pick. Picks from the
+  same family must have a non-empty tier/value intersection; two different
+  exact tiers (for example Gloves `Polished` + `Burnished`) cannot coexist.
+  The picker blocks the incompatible add, range edits that would empty the
+  intersection are rejected with a warning and the input resets, compound
+  tier/family/up edits roll back atomically instead of dropping picks or
+  clearing All-of mode, the All-of switch is disabled with a reason,
+  restored/imported selections are repaired, and the compiler refuses invalid
+  input with a diagnostic and no query.
 - Exact and exclude are never locked by the representation. Exact toggles
   one tier’s inclusion: on a range/up/family-covered tier it splits/trims
   that pick around the tier; on an exact tier it removes it; on an excluded
@@ -132,7 +157,7 @@ counts and exact table are unchanged from 3.30.0.4:
   (integer ranges), body armour life regeneration (decimal advanced range),
   cross-width ranges, the Athlete’s/Fecund slot matrix, and both exclusion
   shapes.
-- Current Release suite: 150 core + 524 web + 56 data-build; the published
+- Current Release suite: 156 core + 593 web + 57 data-build; the published
   PWA shell boots and reloads offline with the new picker.
 - Perf smoke (published Release, two runs): boot ~1.35 s (p95 ~1.42 s);
   picker expand ~25 ms; advanced family pick ~71 ms; first cross-class range
@@ -200,6 +225,83 @@ counts and exact table are unchanged from 3.30.0.4:
   `AddedDamageFactoringTests`, `RangeQueryRoundTripTests`, `FactoringTests`,
   `QueryEquivalenceTests`.
 
+## Tier representation and query optimizer
+
+Measured on the consolidated tier-name/optimizer branch (2026-12-18);
+PoE2 data is ExileData 1.0.0.5.3 and PoE1 remains RePoE 3.30.0.6.
+
+- Exact tier overlap: Gloves and One Hand Mace `Polished` (its roll span
+  overlaps `Burnished`) compile as the exact affix name and reject a
+  `Burnished` item; a non-overlapping tier such as Boots `Sprinter’s` keeps
+  the shorter exact range (`15.*eed$`).
+- `≥` overlap: an up tier whose range would also match a worse tier compiles
+  as the exact name set of that tier and every better tier (Gloves `Polished`
+  includes `Polished` and `Honed`, excludes `Burnished`); non-overlapping
+  tiers keep the shorter range.
+- Exact name + min/max: `Virile` with min 125 stores the name plus a
+  separate range requirement, matches a high `Virile` roll, and rejects the
+  low roll. Bounds are normalized to the natural span (a min below 120 clears
+  from state/input/label; a filter covering every roll of the selected tiers
+  is dropped). The optimizer collapses a uniquely clamped span to the shorter
+  numeric-only range (`\+(12[5-9]|13\d).*fe`); overlapping tiers such as
+  Gloves `Polished` keep the name and range groups. The two-group AND works
+  for a single pick and All-of; in multi-pick Any-of a unique clamped range
+  canonicalizes to the range term, while a non-unique compound pick is
+  rejected/removed instead of dropping its filter.
+- All-of feasibility: same-family picks intersect tier sets and numeric
+  intervals; empty intersection is illegal (for example `Polished` +
+  `Burnished`). The picker, `PickBreakdown` All-of switch and range edits,
+  restore/import migration, combined paste, and compiler all refuse or repair
+  it; compound picker edits are transactional and no impossible query is
+  emitted.
+- All gear / union scope: `BestTierPick` resolves union tiers with the same
+  non-overlap rule (overlapping Physical Damage keeps the exact name set;
+  non-overlapping Movement Speed keeps the range). The optimizer picks the
+  shorter exact name versus bounded global range and derives compact bounded
+  global forms from the proven global family fragment, such as
+  `^(15|[23][05]).*v.+eed$` for `Sprinter’s ≥` (matches 15–35%, excludes
+  Runner’s 10%, foreign Speed lines, and prefixed or 3-digit values such as
+  `115%` or `Bonus 15%`). All-gear `Virile` min 125 collapses to its
+  numeric-only range.
+- Multi-placeholder bounded ranges: `Adds # to # Physical Damage` family
+  picks with min/max reuse a proven class/global tail (`Adds \d\d.*p` on
+  Gloves, `Adds [2-6]\d.*p.*e$` on One Hand Sword, `Adds \d\d.*si.*ks`
+  All gear) instead of spelling the full stat line. Exact overlapping tiers
+  still keep the name plus compact range; every tail is catalog-proofed and
+  used only when strictly shorter.
+- Per-scope optimizer: `CompilePicksOptimized` chooses the shortest proven
+  representation for single, disjoint, family, `≥`, `≥`+disjoint, min/max,
+  Any/All, All-gear and restored picks, including unique min collapse,
+  natural-filter removal, safe any-of union ranges, and compact
+  two-placeholder bounds. The combined paste preserves name+range groups when
+  they remain necessary. Compiler caches resolve representation selection
+  independently of exclusions/keywords, and paste candidate sets/oracle probes
+  are cached per pick shape.
+- Combined optimizer: small pastes enumerate per-slot candidate combinations;
+  large pastes keep the eight best prefixes. The result is never longer than
+  the standard composed paste and is accepted only after the final-query
+  oracle agrees with the standard query on every synthetic slot probe.
+- Final-query oracle: `CrossSlotOracleTests` covers acceptance of the
+  optimized query, rejection of a wrong tier representation, rejection of a
+  dropped minimum, rejection of a missing cross-slot group, and mixed-class
+  verdict parity. Probes cover every tier of each slot family at high rolls
+  (and low rolls too for filtered scopes, including overlapping/worse tiers),
+  plain items, and all-pick items; the loaded game’s syntax is used for both
+  PoE2 and PoE1.
+- Saved-pick migration: old default exact/up tier ranges restore to the
+  current exact name/name-set/range form and are idempotent; old exact
+  `Polished` rejects Burnished after migration, old up `Polished` becomes the
+  exact better-name set, user custom ranges are preserved, and no-op/out-of-
+  span bounds clear (natural name/family bounds leave state empty). The
+  migration also covers All-gear/global picks (legacy exact range to exact
+  name with range ids, legacy names gain range ids). It runs after
+  workbench/snapshot loads, saved-pick loads and undo, shared-link restores,
+  and import previews.
+- Tests: 156 core + 57 data-build + 629 web; `build.sh`, PWA manifest/offline
+  and update scenarios pass; `AnyOfUnionTests` lengths are 276/301 after
+  keeping the leading global-range anchor; web-perf and tier matrix refreshed
+  below.
+
 ## Performance
 
 Harness: [`../tools/web-perf/run.mjs`](../tools/web-perf/run.mjs). Published
@@ -207,23 +309,32 @@ Release wwwroot, headless Chromium, cache disabled.
 
 ### 1920×1080
 
-| Action | p50 | p95 | Budget |
-|---|---:|---:|---:|
-| boot to interactive | 1813 ms | 1970 ms | < 2500 ms |
-| bulk add `++` | 56 ms | 57 ms | < 50 ms |
-| mode: advanced | 59 ms | 74 ms | < 50 ms |
-| builder open | 53 ms | 58 ms | < 50 ms |
-| 10-slot paste update | 83 ms | 94 ms | < 50 ms |
-| explain cold | 90 ms | 100 ms | < 500 ms |
-| import parse 5 items | 45 ms | 55 ms | < 100 ms |
+Two balanced 5-run passes (branch/main order reversed between passes; the
+table shows the mean of the two pass p50/p95 figures and the same-host
+`main` p50).
 
-Advanced per-slot picks measured **40–94 ms** p50; slot focus measured
-**7–97 ms**. The first ring pick is **~83 ms** after a full-family union
-uses the table fragment instead of rebuilding the range proof; the 8-slot
-advanced query also shortened from 344 to 296 characters. Long tasks across
-the latest run: **56 over 50 ms, 0 over 200 ms, max 99 ms**. Timings vary
-with host load; compare actions within a run and verify no long task passes
-the 200 ms gate.
+| Action | p50 | p95 | main p50 | Budget |
+|---|---:|---:|---:|---:|
+| boot to interactive | 2156 ms | 2486 ms | 2314 ms | < 2500 ms |
+| bulk add `++` | 69 ms | 88 ms | 64 ms | < 50 ms |
+| mode: advanced | 69 ms | 82 ms | 77 ms | < 50 ms |
+| builder open | 62 ms | 76 ms | 67 ms | < 50 ms |
+| 10-slot paste update | 111 ms | 125 ms | 106 ms | < 50 ms |
+| explain cold | 113 ms | 137 ms | 109 ms | < 500 ms |
+| import parse 5 items | 55 ms | 64 ms | 61 ms | < 100 ms |
+| advanced: gloves resistance up | 86 ms | 95 ms | 76 ms | — |
+
+Advanced per-slot picks measured **49–129 ms** p50 (main baseline
+**47–119 ms**); slot focus measured **13–108 ms**. The branch matched or
+improved boot, mode advanced, builder open, family pick, slot focus, and
+import parse; cold first-pick and optimizer actions remain about 3–10 ms
+slower on this host (`advanced: gloves resistance up` 86 vs 76 ms p50,
+10-slot paste update 111 vs 106 ms, bulk add 69 vs 64 ms). The first ring
+pick reuses the full-family union table fragment, and the 8-slot advanced
+query shortens from 344 to 296 characters. Long tasks across the two passes:
+**80–82 over 50 ms, 0 over 200 ms, max 125–130 ms** (main baseline 70–86
+over 50 ms, 0 over 200 ms, max 104–129 ms). Timings vary with host load;
+compare actions within a run and verify no long task passes the 200 ms gate.
 
 Fresh-bench first pick (both `Runner's or better` and the exact `+` on
 Sprinter's) measures **~65–68 ms p50** at 1× CPU with a **~55 ms** max long
@@ -242,17 +353,20 @@ stay within ±2.5 ms at 1× CPU and within run variance at 4×. First importing
 the resistance and added-damage forms parsed in 345–437 ms and applied in
 68–99 ms. The first cold advanced class-scoped resistance `≥` pick measured
 **50.0 ms p50 / 54.6 ms p95** in the new web-perf action (was ~1.5 s before
-the plan/display fix). The tier matrix ran **1,649** first/middle/last tier
-actions with **0 errors**: exact p50 18.5 / p95 26.8 / max 192 ms; `≥` p50
-21.5 / p95 41.5 / max 90 ms. The matrix gate is 500 ms.
+the plan/display fix). On the final branch build, the first cold advanced
+class-scoped resistance `≥` pick measured **86.0 ms p50 / 94.5 ms p95**
+across the balanced passes (same-host `main` baseline 76.2 / 85.2 ms). The
+tier matrix ran **1,649** first/middle/last tier actions with **0 errors**:
+exact p50 21.1 / p95 36.5 / max 247.6 ms; `≥` p50 26.3 / p95 48.4 / max
+140.4 ms (same-host `main` exact p50 21.8 / p95 30.6 / max 226.7 ms; `≥` p50
+25.1 / p95 48.4 / max 100.8 ms). The matrix gate is 500 ms.
 No action added a >200 ms long task.
 
 The PoE1 profile, lazy data loader, and game rail raised boot to about
-1.8 s, under the 2.5 s budget. Explain, import, and boot are within
-their targets; bulk add is slightly over the 50 ms target, and mode advanced,
-builder open, the 10-slot paste, and some per-slot picks are within existing
-per-slot variance under host load. The budget
-is a target, not a hard failure. Compile and combine results are
+2.2 s on this host, under the 2.5 s budget. Bulk add, mode advanced, builder
+open, the 10-slot paste, explain, import, and per-slot picks are above the
+50 ms target on this slower host sample; the budget is a target, not a hard
+failure. Compile and combine results are
 cached by semantic key, one `CompactionEngine` and `PasteComposer` are
 reused per session, global display shapes come from catalog forms, the range
 proof uses unsorted proof lines, a clean literal tail narrows the proof scan,
@@ -347,7 +461,7 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 576 web + 57 data-build. New coverage includes the
+- Tests: 156 core + 607 web + 57 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste
