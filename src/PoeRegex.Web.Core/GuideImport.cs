@@ -201,7 +201,9 @@ public sealed class GuideImportService(
                 .OrderBy(x => ModFamilies.IsCommon(x.Family) ? 0 : 1)
                 .ThenBy(x => x.Family.Key, StringComparer.Ordinal)
                 .First();
-            var pick = new WantedMod(chosen.Tier.Anchor.Id, Names: [chosen.Tier.Name]);
+            var pick = reconstruction.AttachRangeMetadata(
+                new WantedMod(chosen.Tier.Anchor.Id, Names: [chosen.Tier.Name]),
+                null, chosen.Family, chosen.Tier);
             return new GuideBranch(index, text, GuideBranchKind.AffixName,
                 [], [chosen.Family.Key], [pick], null);
         }

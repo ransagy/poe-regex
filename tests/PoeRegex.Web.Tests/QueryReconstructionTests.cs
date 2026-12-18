@@ -219,26 +219,17 @@ public class QueryReconstructionTests
     }
 
     [Fact]
-    public void DuplicateAllOfGroups_RoundTripAndApply()
+    public void DuplicateAllOfGroups_SameFamilyTiersNeverCompile()
     {
-        // Two distinct all-of picks compile to the same table group.
-        var query = TestQueries.DuplicateAllOfGroups(Engine);
+        // Two tiers of the Strength family cannot coexist on one item, so
+        // All-of is not a legal selection and must fail closed instead of
+        // rendering a query that matches nothing.
+        var result = Engine.CompilePicks(
+            [new WantedMod("Strength1"), new WantedMod("Strength2")],
+            [], true, "Gloves");
 
-        var recovered = Reconstruction.ReconstructWorkbench(query);
-
-        recovered.Ok.Should().BeTrue(recovered.Diagnostics.FirstOrDefault());
-        recovered.Slots.Should().ContainSingle();
-        recovered.Slots[0].MatchAll.Should().BeTrue();
-        AssertEquivalent(recovered.Recompile(Engine), query);
-
-        var state = new WorkbenchState();
-        recovered.ApplyTo(state);
-        var active = state.ActiveSlots();
-        active.Should().ContainSingle();
-        var crit = state.CriteriaFor(active[0]);
-        AssertEquivalent(
-            Engine.CompilePicks(crit.Included, crit.Excluded, crit.MatchAll, crit.ClassId).Query,
-            query);
+        result.Query.Should().BeEmpty();
+        result.Diagnostics.Should().Contain(d => d.Code == "unsatisfiable-all-of");
     }
 
     [Fact]
@@ -616,6 +607,32 @@ public class QueryReconstructionTests
     {
         SlotClasses.AllowsDuplicateClass(classId, slotA, slotB).Should().Be(expected);
     }
+    [Fact]
+    public void ReconstructedNamePicks_KeepRangeMetadataForFilters()
+    {
+        var family = ModFamilies.Group(Engine.ModsForClass("Body Armour"))
+            .First(f => f.Key == "IncreasedLife");
+        var tier = family.Tiers.Single(t => t.Name == "Virile");
+        var exact = new WantedMod(tier.Anchor.Id, Names: [tier.Name]);
+        var exactQuery = Engine.CompilePicks([exact], [], false, "Body Armour").Query;
+        var exactRecovered = Reconstruction.ReconstructWorkbench(exactQuery);
+        exactRecovered.Ok.Should().BeTrue(string.Join("; ", exactRecovered.Diagnostics));
+        var exactPick = exactRecovered.Slots.SelectMany(s => s.Includes).Single();
+        exactPick.IsNamePick.Should().BeTrue();
+        exactPick.RangeModIds.Should().NotBeNullOrEmpty();
+        Engine.NumericRange(exactPick, "Body Armour").Should().NotBeNull();
+
+        var up = new WantedMod(
+            tier.Anchor.Id, Names: family.NamesFrom(tier));
+        var upQuery = Engine.CompilePicks([up], [], false, "Body Armour").Query;
+        var upRecovered = Reconstruction.ReconstructWorkbench(upQuery);
+        upRecovered.Ok.Should().BeTrue(string.Join("; ", upRecovered.Diagnostics));
+        var upPick = upRecovered.Slots.SelectMany(s => s.Includes)
+            .Single(p => p.IsNamePick && p.Names!.Count > 1);
+        upPick.RangeModIds.Should().NotBeNullOrEmpty();
+        Engine.NumericRange(upPick, "Body Armour").Should().NotBeNull();
+    }
+
     private static bool SameMods(string? left, string? right)
     {
         if (left is null || right is null) return false;
