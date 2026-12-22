@@ -191,8 +191,14 @@ public sealed class PoeRegexCompiler
             }
             catalog.Add(req);
         }
-        var planned = _compaction.PlanMany(catalog, itemClass);
-        if (planned.Count == 0 && catalog.Count > 0)
+        var plan = _compaction.PlanManyChecked(catalog, itemClass);
+        var planned = plan.Fragments;
+        if (plan.Failed)
+        {
+            diagnostics.Add(new CompilerDiagnostic(DiagnosticLevel.Error, "unplannable-pick",
+                "A modifier filter cannot be represented safely within the item's stat range."));
+        }
+        if (planned.Count == 0 && catalog.Count > 0 && !plan.Failed)
         {
             diagnostics.Add(new CompilerDiagnostic(DiagnosticLevel.Warning, "unresolved-modifier",
                 $"Modifier '{catalog[0].Value}' could not be resolved; skipped."));

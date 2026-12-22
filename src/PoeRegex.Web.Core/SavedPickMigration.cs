@@ -2,11 +2,15 @@ using PoeRegex.Core.Data;
 
 namespace PoeRegex.Web.Core;
 
+/// <summary>A restore-time condition the user must resolve without losing picks.</summary>
+public sealed record RestoreIssue(string Scope, string Code, string Message);
+
 /// <summary>
 /// Normalizes saved tier picks from the pre-name representation to the
 /// shortest exact form used by the current picker. Old exact/up range picks
-/// carry the tier's default roll span; user min/max filters and custom ranges
-/// are left untouched.
+/// carry the tier's default roll span; equivalent name/range rewrites and
+/// no-op natural bounds are normalized, while conflicting selections and
+/// impossible filters are preserved for the user to review and repair.
 /// </summary>
 public static class SavedPickMigration
 {
@@ -34,15 +38,13 @@ public static class SavedPickMigration
             migrated++;
         }
         migrated += NormalizeBounds(criteria, classId, engine);
-        migrated += RepairSelections(criteria, classId, engine);
         return migrated;
     }
 
     /// <summary>
-    /// Normalizes restored filters against the pick's natural span so stored
-    /// state, labels, inputs, and the compiled query agree. Name/family picks
-    /// also drop no-op natural bounds; range picks keep natural default bounds
-    /// unless a bound lies outside the span.
+    /// Clears provably no-op (natural span) bounds so state and inputs agree.
+    /// Impossible/out-of-span bounds and lossy selection conflicts are left
+    /// untouched for <see cref="Analyze"/> and explicit user repair.
     /// </summary>
     private static int NormalizeBounds(
         SlotCriteria criteria, string? classId, EngineService engine)
@@ -53,19 +55,33 @@ public static class SavedPickMigration
             var pick = criteria.Included[i];
             if (pick.MinValue is null && pick.MaxValue is null) continue;
             var span = engine.NumericRange(pick with { MinValue = null, MaxValue = null }, classId);
+            if (span is null) continue;
             const double eps = 1e-9;
-            var outside = span is not null &&
-                ((pick.MinValue is { } min && min < span.Min - eps) ||
-                 (pick.MaxValue is { } max && max > span.Max + eps) ||
-                 (pick.MinValue is { } lo && pick.MaxValue is { } hi && lo > hi + eps));
-            if (pick.MinValue is { } a && pick.MaxValue is { } b && a > b + eps)
-                outside = true;
-            var normalized = engine.NormalizeFilter(pick, classId, pick.MinValue, pick.MaxValue);
-            var changed = normalized.Min != pick.MinValue || normalized.Max != pick.MaxValue;
-            if (!changed) continue;
-            if (!outside && pick.IsTierRange) continue;
-            if (span is null && pick.IsTierRange) continue;
-            var updated = pick with { MinValue = normalized.Min, MaxValue = normalized.Max };
+            var lo = pick.MinValue;
+            var hi = pick.MaxValue;
+            var naturalLeft = lo is null || lo <= span.Min + eps;
+            var naturalRight = hi is null || hi >= span.Max - eps;
+            // Preserve tier-range bounds that already sit inside the natural
+            // span; only normalize redundant outer bounds.
+            if (pick.IsTierRange &&
+                !((lo is { } rangeLo && rangeLo < span.Min - eps) ||
+                  (hi is { } rangeHi && rangeHi > span.Max + eps)))
+                continue;
+            // Impossible filters are preserved for explicit review, never
+            // cleared into a broader query.
+            if ((lo is { } a && hi is { } b && a > b + eps) ||
+                (lo is { } min && min > span.Max + eps) ||
+                (hi is { } max && max < span.Min - eps))
+                continue;
+            var newLo = naturalLeft ? null : lo;
+            var newHi = naturalRight ? null : hi;
+            if (newLo == lo && newHi == hi) continue;
+            if (newLo is not null || newHi is not null)
+            {
+                var normalized = engine.NormalizeFilter(pick, classId, newLo, newHi);
+                if (normalized.Min is null && normalized.Max is null) continue;
+            }
+            var updated = pick with { MinValue = newLo, MaxValue = newHi };
             if (updated.Equals(pick)) continue;
             criteria.Included[i] = updated;
             migrated++;
@@ -74,64 +90,70 @@ public static class SavedPickMigration
     }
 
     /// <summary>
-    /// Repairs restored selections that no game item can represent:
-    /// Any-of name+min only survives when its clamped range is unique (then
-    /// it canonicalizes to that range), and All-of incompatible picks are
-    /// dropped deterministically.
+    /// Lists restore-time conflicts without mutating state. Conflicting picks
+    /// and filters stay in place; compilation fails closed and the UI explains
+    /// what the user can change.
     /// </summary>
-    private static int RepairSelections(
-        SlotCriteria criteria, string? classId, EngineService engine)
+    public static IReadOnlyList<RestoreIssue> Analyze(WorkbenchState state, EngineService engine)
     {
-        var migrated = 0;
-        if (!criteria.MatchAll && criteria.Included.Count > 1)
+        var issues = new List<RestoreIssue>();
+        foreach (var (slot, variants) in state.SlotVariants)
         {
-            for (var i = 0; i < criteria.Included.Count;)
+            for (var i = 0; i < variants.Count; i++)
             {
-                var pick = criteria.Included[i];
-                if (pick.NameRangeRequirement() is not null)
-                {
-                    var collapsed = engine.CollapseUniqueNameRange(pick, classId);
-                    if (collapsed is not null)
-                    {
-                        var normalized = engine.NormalizeFilter(
-                            collapsed, classId, collapsed.MinValue, collapsed.MaxValue);
-                        criteria.Included[i] = collapsed with
-                        {
-                            MinValue = normalized.Min,
-                            MaxValue = normalized.Max,
-                        };
-                        i++;
-                    }
-                    else
-                    {
-                        criteria.Included.RemoveAt(i);
-                    }
-                    migrated++;
-                    continue;
-                }
-                i++;
+                var crit = variants[i];
+                var cls = string.IsNullOrEmpty(crit.ClassId) ? null : crit.ClassId;
+                AnalyzeCriteria(issues, $"{slot}{(variants.Count > 1 ? $" #{i + 1}" : "")} ({cls ?? "?"})",
+                    crit, cls, engine);
             }
         }
-        if (criteria.MatchAll && criteria.Included.Count > 1 &&
-            !engine.IsAllOfFeasible(criteria.Included, classId))
-        {
-            var kept = new List<WantedMod>();
-            foreach (var pick in criteria.Included)
-            {
-                var candidate = new List<WantedMod>(kept) { pick };
-                if (candidate.Count > 1 && !engine.IsAllOfFeasible(candidate, classId))
-                {
-                    migrated++;
-                    continue;
-                }
-                kept.Add(pick);
-            }
-            criteria.Included.Clear();
-            criteria.Included.AddRange(kept);
-            criteria.NormalizeMatchAll();
-        }
-        return migrated;
+        AnalyzeCriteria(issues, "All gear", state.Global, null, engine);
+        return issues;
     }
+
+    private static void AnalyzeCriteria(
+        List<RestoreIssue> issues, string scope, SlotCriteria crit, string? cls, EngineService engine)
+    {
+        if (crit.MatchAll && crit.Included.Count > 1 &&
+            !engine.IsAllOfFeasible(crit.Included, cls))
+        {
+            issues.Add(new RestoreIssue(scope, "unsatisfiable-all-of",
+                "All of cannot combine these picks on one item; switch to Any of or remove a pick."));
+        }
+        foreach (var pick in crit.Included)
+        {
+            if (!crit.MatchAll && crit.Included.Count > 1 &&
+                pick.NameRangeRequirement() is not null &&
+                engine.CollapseUniqueNameRange(pick, cls) is null)
+            {
+                issues.Add(new RestoreIssue(scope, "unexpressible-any-of-range",
+                    $"The name filter on {Describe(pick)} cannot be combined with Any of picks; switch to All of or clear the filter."));
+            }
+            if (pick.MinValue is null && pick.MaxValue is null) continue;
+            var span = engine.NumericRange(pick with { MinValue = null, MaxValue = null }, cls);
+            if (span is null) continue;
+            const double eps = 1e-9;
+            var lo = pick.MinValue;
+            var hi = pick.MaxValue;
+            var inverted = lo is { } a && hi is { } b && a > b + eps;
+            var outside = lo is { } min && min > span.Max + eps ||
+                          hi is { } max && max < span.Min - eps;
+            var natural = (lo is null || lo <= span.Min + eps) &&
+                          (hi is null || hi >= span.Max - eps);
+            var ineffective = !natural && !inverted && !outside &&
+                engine.NormalizeFilter(pick, cls) is { Min: null, Max: null };
+            if (inverted || outside || ineffective)
+            {
+                issues.Add(new RestoreIssue(scope, "impossible-filter",
+                    $"The filter on {Describe(pick)} matches no legal roll of this item; clear or adjust the minimum/maximum."));
+            }
+        }
+    }
+
+    private static string Describe(WantedMod pick) =>
+        pick.IsNamePick
+            ? $"\"{string.Join("\" / \"", pick.Names ?? [])}\""
+            : pick.ModId;
 
     private static WantedMod? MigratePick(WantedMod pick, string? classId, EngineService engine)
     {

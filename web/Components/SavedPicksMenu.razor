@@ -187,10 +187,16 @@
             Engine.IsKnownExclusion,
             Engine.HasClass);
         SavedPickMigration.Migrate(State, Engine);
+        var issues = SavedPickMigration.Analyze(State, Engine);
         _undo = new UndoStep($"Loaded “{savedPick.Name}”.", _savedPicks.ToList(), before);
-        _loadNotice = removed.Count == 0
+        var notices = new List<string>();
+        if (removed.Count > 0)
+            notices.Add($"{removed.Count} saved pick{(removed.Count == 1 ? "" : "s")} referenced a mod that is no longer in the current catalog and was removed.");
+        if (issues.Count > 0)
+            notices.Add($"{issues.Count} issue{(issues.Count == 1 ? "" : "s")} need review; picks were kept.");
+        _loadNotice = notices.Count == 0
             ? null
-            : $"Loaded “{savedPick.Name}”. {removed.Count} saved pick{(removed.Count == 1 ? "" : "s")} referenced a mod that is no longer in the current catalog and was removed.";
+            : $"Loaded “{savedPick.Name}”. {string.Join(" ", notices)}";
     }
 
     private async Task Delete(SavedPick savedPick)

@@ -104,7 +104,8 @@ public sealed class GameSession(
                     engine.IsKnownExclusion,
                     engine.HasClass);
                 var migrated = SavedPickMigration.Migrate(state, engine);
-                if (RemovedPicks.Count > 0 || migrated > 0)
+                var issues = SavedPickMigration.Analyze(state, engine);
+                if ((RemovedPicks.Count > 0 || migrated > 0) && issues.Count == 0)
                     await persistence.SaveAsync(Capture(), Current);
             }
         }

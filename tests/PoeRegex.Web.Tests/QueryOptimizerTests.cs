@@ -190,7 +190,7 @@ public class QueryOptimizerTests
             [withMin], [], matchAll: false, itemClass: "Gloves");
 
         optimized.Result.Query.Length.Should().BeLessThan(30);
-        optimized.Result.Query.Should().Contain("Adds \\d\\d");
+        optimized.Result.Query.Should().Be("\": Gl\" \"Adds 1\\d.*p\"");
         optimized.Result.Query.Should().NotContain("Physical Damage",
             "the bounded range should reuse the proven family tail instead of the full mod text");
         ItemMatcher.Match(optimized.Result.Query,
@@ -304,6 +304,85 @@ public class QueryOptimizerTests
             "{ Prefix Modifier \"Honed\" (Tier: 4) — Physical, Attack }",
             "Adds 6 to 11 Physical Damage to Attacks",
         ], Engine.Syntax).Match.Should().BeTrue();
+    }
+
+    [Fact]
+    public void OptimizedScope_AllGearMovementSpeedLowerTiers_DoNotBroadenToFamily()
+    {
+        var family = ModFamilies.Group(Engine.PlayableMods(), union: true)
+            .First(f => f.IsUnion && f.Tiers.Any(t => t.Name == "Sprinter's"));
+        foreach (var name in new[] { "Runner's", "Sprinter's", "Stallion's" })
+        {
+            var tier = family.Tiers.Single(t => t.Name == name);
+            var exact = Engine.BestTierPick(family, tier, up: false, cls: null)!;
+            exact.IsNamePick.Should().BeTrue($"{name} exact keeps its affix name");
+            Engine.CompilePicksOptimized([exact], [], matchAll: false, itemClass: null)
+                .Result.Query.Should().Be($"\"{name}\"");
+        }
+
+        var firstThree = new WantedMod(
+            "MovementVelocity1",
+            MinValue: 10,
+            MaxValue: 20,
+            RangeModIds: ["MovementVelocity1", "MovementVelocity2", "MovementVelocity3"]);
+        var optimized = Engine.CompilePicksOptimized(
+            [firstThree], [], matchAll: false, itemClass: null);
+        optimized.Result.Query.Should().Be("\"^(1\\d|20).*v.+eed$\"");
+        foreach (var value in new[] { 10, 15, 20 })
+        {
+            ItemMatcher.Match(optimized.Result.Query,
+                ["Item Class: Boots", $"{value}% increased Movement Speed"], Engine.Syntax)
+                .Match.Should().BeTrue($"{value}% is one of the selected lower tiers");
+        }
+        foreach (var value in new[] { 25, 30, 35 })
+        {
+            ItemMatcher.Match(optimized.Result.Query,
+                ["Item Class: Boots", $"{value}% increased Movement Speed"], Engine.Syntax)
+                .Match.Should().BeFalse($"{value}% is worse than Stallion's");
+        }
+    }
+
+    [Fact]
+    public void OptimizedScope_AllGearMixedDexterityUpPicks_EmitOneRepresentation()
+    {
+        var family = ModFamilies.Group(Engine.PlayableMods(), union: true)
+            .First(f => f.IsUnion && f.Tiers.Any(t => t.Name == "of the Falcon"));
+        var foxTier = family.Tiers.Single(t => t.Name == "of the Fox");
+        var falconTier = family.Tiers.Single(t => t.Name == "of the Falcon");
+        var foxUp = Engine.BestTierPick(family, foxTier, up: true, cls: null)!;
+        var falconUp = Engine.BestTierPick(family, falconTier, up: true, cls: null)!;
+        foxUp.IsNamePick.Should().BeTrue("Fox-or-better chooses the exact name set");
+        falconUp.IsTierRange.Should().BeTrue("Falcon-or-better chooses the numeric range");
+
+        const string expected = "\"of the (Falcon|Fox|Jaguar|Leopard|Panther|Phantom|Wind)\"";
+        var raw = Engine.CompilePicks([foxUp, falconUp], [], matchAll: false, itemClass: null);
+        raw.Query.Should().Be(expected);
+        raw.Query.Should().NotContain("\\+",
+            "mixed name/range family picks collapse to one representation");
+        var optimized = Engine.CompilePicksOptimized(
+            [foxUp, falconUp], [], matchAll: false, itemClass: null);
+        optimized.Result.Query.Should().Be(expected);
+        optimized.Picks.Should().ContainSingle(
+            "the union of Fox-or-better and Falcon-or-better is Fox-or-better");
+
+        ItemMatcher.Match(expected,
+            [
+                "Item Class: Gloves",
+                "{ Suffix Modifier \"of the Fox\" (Tier: 3) — Dexterity }",
+                "+16(13-16) to Dexterity",
+            ], Engine.Syntax).Match.Should().BeTrue();
+        ItemMatcher.Match(expected,
+            [
+                "Item Class: Gloves",
+                "{ Suffix Modifier \"of the Falcon\" (Tier: 4) — Dexterity }",
+                "+20(17-20) to Dexterity",
+            ], Engine.Syntax).Match.Should().BeTrue();
+        ItemMatcher.Match(expected,
+            [
+                "Item Class: Gloves",
+                "{ Suffix Modifier \"of the Lynx\" (Tier: 2) — Dexterity }",
+                "+12(9-12) to Dexterity",
+            ], Engine.Syntax).Match.Should().BeFalse("Lynx is worse than Fox");
     }
 
     [Fact]

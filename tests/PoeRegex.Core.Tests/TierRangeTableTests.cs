@@ -43,7 +43,7 @@ public class TierRangeTableTests
     [Theory]
     [InlineData(15d, 15d, "Boots", "15.*eed$")]
     [InlineData(20d, 20d, "Boots", "20.*eed$")]
-    [InlineData(15d, 15d, null, "15% increased Movement Speed")]
+    [InlineData(15d, 15d, null, "^15.*v.+eed$")]
     public void MovementSpeedTierRange_IsPrecomputed(
         double value, double same, string? itemClass, string expected)
     {

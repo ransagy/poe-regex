@@ -340,13 +340,19 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   the range term. A non-unique
   Any-of compound pick hides the numeric controls and
   shows `exact name + min needs All of or one pick` instead of silently
-  dropping the filter, and is rejected/removed on restore/compile. All-of is
+  dropping the filter; restore/import keeps the pick, shows a visible review
+  warning, preserves the original snapshot as a backup, and compilation fails
+  closed. Mixed same-family Any-of picks with different representations (for
+  example Fox-or-better names plus Falcon-or-better range) canonicalize to one
+  tier union in raw and optimized compiles. All-of is
   legal only when one item can satisfy every pick: same-family picks must
   intersect in tiers/values (for example Gloves `Polished` + `Burnished` is
   illegal), so the picker blocks incompatible adds and value edits, compound
   tier/family/up edits roll back atomically instead of dropping picks or
-  clearing All-of mode, the All-of switch is disabled with a reason,
-  restore/import repairs conflicts, and the compiler emits no query. An up
+  clearing All-of mode, the All-of switch is disabled with a reason and the
+  breakdown shows the refusal inline, restore/import keeps conflicting picks
+  with a visible warning and backup instead of dropping them, and the
+  compiler emits no query. An up
   name set's equivalent-range detail reflects its active filter. A single
   fixed value (`+1 Skills`, one fixed tier)
   hides both. Integer stats accept whole numbers, and decimal stats keep the
@@ -379,7 +385,10 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   individually stay a range until the family row converts them to the
   family pick. The pick row shows the explicit range (for example
   `20–35% increased Movement Speed`); a legacy name-up row shows the compact
-  equivalent range (`= 20–35% increased Movement Speed`). A range pick marks
+  equivalent range (`= 20–35% increased Movement Speed`). Family rows expand
+  and collapse in one click even when a search auto-expanded them. All-gear
+  Movement Speed lower-tier picks stay bounded to their chosen tiers rather
+  than widening to the full family. A range pick marks
   its first tier as the anchor (`✓`, picked) and its other tiers as `⇄`
   range-covered; the up button shows a range state instead of looking like a
   plain add. Cross-slot ranges
@@ -405,7 +414,11 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   offers a hard reload so it cannot overwrite the newer state. Automatic
   backups are skipped when an identical saved pick already exists. Links and
   saved picks are untrusted:
-  `SnapshotValidator` rejects missing or blank strings, null list entries,
+  A restore with conflicting or impossible picks is non-destructive: the
+  original snapshot is auto-backed up under Saved picks, a banner explains
+  each issue and keeps every pick for review, and the banner offers an
+  explicit backup action. Import previews show the same review warning before
+  apply. `SnapshotValidator` rejects missing or blank strings, null list entries,
   out-of-range minimums, unknown slots, unknown versions and implausible
   counts, and decoding also rejects tokens past the length cap or more than
   64 KB of JSON. Saved picks that fail the check are skipped on load. The
@@ -423,7 +436,10 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   from the proven global family fragment (for example
   `^(15|[23][05]).*v.+eed$`), and two-placeholder `Adds # to #` ranges reuse
   a proven shape/family tail (`Adds \d\d.*p`, `Adds \d\d.*si.*ks`) instead
-  of the full mod text. Every alternative is proved against the
+  of the full mod text. Precomputed `RangeFragments` are already compacted
+  and used directly, avoiding first-click runtime compaction proofs for tier
+  picks; `TierRangePlans` fill complete template unions so composed ranges
+  stay shortest. Every alternative is proved against the
   catalog/vendor corpus and accepted only when strictly shorter. Representation
   caches resolve shortest picks independently of exclusions/keywords, and
   paste candidate sets and oracle probes are cached per pick shape. The combined

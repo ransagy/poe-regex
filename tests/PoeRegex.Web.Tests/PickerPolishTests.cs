@@ -131,23 +131,23 @@ public class PickerPolishTests
     }
 
     [Fact]
-    public void PickBreakdown_ShowsVisibleRangeFallback()
+    public void PickBreakdown_ShowsWarningWhenFilterCannotBeAppliedSafely()
     {
         using var ctx = Context();
         var engine = ctx.Services.GetRequiredService<EngineService>();
         var state = new WorkbenchState();
-        // All resistances has a real span but its family fragment already
-        // covers every roll, so a min cannot change the compiled text.
         state.AddInclude(null, new WantedMod("AllResistances1", MinValue: 4));
+        var query = engine.CompilePicks(state.Global.Included, [], false, null);
+        query.Query.Should().BeEmpty("an unplannable filter must not silently broaden to the family");
         var model = new SearchModel(engine, state);
-        model.Update(engine.CompilePicks(state.Global.Included, [], false, null), null);
+        model.Update(query, null);
 
         var cut = ctx.Render<PickBreakdown>(p => p
             .Add(x => x.Model, model)
             .Add(x => x.State, state));
 
         cut.FindAll(".bd-min").Should().HaveCount(2);
-        cut.Find(".bd-warn").TextContent.Should().Contain("range not enforceable");
+        cut.Find(".bd-warn").TextContent.Should().Contain("can't be applied safely");
     }
 
     [Fact]
@@ -405,8 +405,8 @@ public class PickerPolishTests
         pick.RangeModIds.Should().NotBeNullOrEmpty("range ids are attached for the min filter");
         pick.MinValue.Should().Be(125);
         pick.MaxValue.Should().BeNull();
-        cut.Find(".bd-row.inc .bd-frag").TextContent.Should().Contain("Virile")
-            .And.Contain("12[5-9]");
+        cut.Find(".bd-row.inc .bd-frag").TextContent.Should().Contain("12[5-9]")
+            .And.NotContain("Virile");
 
         var query = engine.Combine(
             [("body (Body Armour)", "Body Armour",
@@ -432,6 +432,7 @@ public class PickerPolishTests
         cleared.MinValue.Should().BeNull();
         cleared.IsNamePick.Should().BeTrue("clearing min restores the exact name representation");
         cleared.RangeModIds.Should().NotBeNullOrEmpty();
+        cut.Find(".bd-row.inc .bd-frag").TextContent.Should().Contain("Virile");
 
         var clearedQuery = engine.Combine(
             [("body (Body Armour)", "Body Armour",
@@ -652,7 +653,7 @@ public class PickerPolishTests
         engine.CanApplyMin(minPick, null)
             .Should().BeTrue("the precomputed desecrated range carries a thresholdable value");
         engine.CanApplyMin(families.First(f => f.Key == "MovementVelocity").Pick(), null)
-            .Should().BeFalse("its precomputed fragment already covers every roll");
+            .Should().BeTrue("a minimum narrows the multi-value movement-speed family");
     }
 
     [Fact]
@@ -771,4 +772,31 @@ public class PickerPolishTests
         status.NextElementSibling!.Id.Should().Be($"pick-inc-{family.Anchor.Id}",
             "the status group sits immediately before the actions");
     }
+    [Fact]
+    public void PickBreakdown_OptimizedRowFragment_MatchesTheFinalQuery()
+    {
+        using var ctx = Context();
+        var engine = ctx.Services.GetRequiredService<EngineService>();
+        var family = ModFamilies.Group(engine.PlayableMods(), union: true)
+            .First(f => f.IsUnion && f.Tiers.Any(t => t.Name == "Sprinter's"));
+        var tier = family.Tiers.Single(t => t.Name == "Sprinter's");
+        var storedRange = engine.TierRangePick(family, tier, up: false)!;
+        storedRange.IsTierRange.Should().BeTrue("the stored legacy pick is a numeric range");
+        var state = new WorkbenchState();
+        state.AddInclude(null, storedRange);
+        var optimized = engine.CompilePicksOptimized(
+            state.Global.Included, [], false, itemClass: null);
+        optimized.Result.Query.Should().Be("\"Sprinter's\"");
+        var model = new SearchModel(engine, state);
+        model.Update(optimized.Result, null);
+
+        var cut = ctx.Render<PickBreakdown>(p => p
+            .Add(x => x.Model, model)
+            .Add(x => x.State, state));
+
+        var displayed = cut.Find(".bd-row.inc .bd-frag").TextContent;
+        displayed.Should().Contain("Sprinter's");
+        displayed.Should().NotContain("15");
+    }
+
 }

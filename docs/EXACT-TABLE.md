@@ -19,10 +19,13 @@ Status: `docs/CANDIDATE-STATUS-poe2.json`
 Proof: `docs/CANDIDATE-PROOF-poe2.json`  
 Table: `data/catalogs/poe2.fragments.json`
 
-The current table is `dataVersion: 1.0.0.5.3`. All nine builder inputs are
-byte-identical to 1.0.0.5.2, so the shipped fragments, class scopes, range
-plans, min-capability marks, and counts below are unchanged apart from
-`dataVersion` and generation metadata.
+The current table is `dataVersion: 1.0.0.5.3`. The catalog inputs are
+unchanged from 1.0.0.5.2, but the range tables were regenerated on the
+consolidated tier-representation/optimizer branch with corrected first-roll
+spans for multi-roll lines and complete template union values. The exact
+fragments, class scopes, min-capability marks, and proof are unchanged; the
+shipped range tables now contain 6,179 `RangeFragments` and 914
+`TierRangePlans`.
 
 ## Model and policy
 
@@ -76,8 +79,8 @@ Each expanded scope is independently checked for a shorter candidate.
 
 ```text
 822 global patterns · 27 classes · 3313 class fragments · 0 unresolved
-6,136 precomputed exact tier ranges (`RangeFragments`)
-847 composable tier value/template plans (`TierRangePlans`)
+6,179 precomputed exact tier ranges (`RangeFragments`)
+914 composable tier value/template plans (`TierRangePlans`)
 ```
 
 Examples:

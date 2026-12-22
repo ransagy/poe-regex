@@ -215,6 +215,7 @@
         var cls = variant?.Criteria.ClassId;
         var scopeKey = SearchModel.ScopeKey(slot, variantIndex);
         var regularIncluded = crit.Included.Where(p => !p.IsRawText).ToList();
+        var optimizedPicks = Model.OptimizedPicks(crit, cls, classless: slot is null && State.Mode != "advanced");
         var familyIndex = regularIncluded.Count == 0
             ? null
             : ModFamilies.IndexOf(families);
@@ -237,7 +238,7 @@
                                 title="@(allOfFeasible ? "Light up only items with every one of these mods" : "All of isn't possible: these picks cannot occur together on one item.")"
                                 @onclick="() => SetAllOf(slot, variantIndex, true, clsId)">All of</button>
                     </span>
-                    @if (crit.MatchAll && !allOfFeasible)
+                    @if (!allOfFeasible)
                     {
                         <span class="logic-note">All of isn't possible: these picks cannot occur together on one item.</span>
                     }
@@ -254,14 +255,39 @@
             <ul class="bd-list" @onmouseenter="() => { if (!crit.MatchAll) Model.Hot(scopeBlocks); }">
                 @foreach (var inc in regularIncluded)
                 {
-                    var pickFragments = Model.PickFragments(inc, cls);
-                    var frag = pickFragments.FirstOrDefault();
+                    var rawPickFragments = Model.PickFragments(inc, cls);
+                    var frag = rawPickFragments.FirstOrDefault();
+                    var pickFragments = Model.DisplayFragments(
+                        inc, crit.Included, optimizedPicks, cls);
                     var displayFrag = pickFragments.Count > 0
                         ? string.Join(" ", pickFragments)
                         : null;
-                    var normalizedRange = Engine.NormalizeFilter(inc, cls, inc.MinValue, inc.MaxValue);
-                    var displayMin = normalizedRange.Min;
-                    var displayMax = normalizedRange.Max;
+                    var rawMin = inc.MinValue;
+                    var rawMax = inc.MaxValue;
+                    var hasFilter = rawMin is not null || rawMax is not null;
+                    var normalizedRange = hasFilter
+                        ? Engine.NormalizeFilter(inc, cls, rawMin, rawMax)
+                        : (Min: (double?)null, Max: (double?)null);
+                    var filterSpan = !hasFilter || inc.IsRawText
+                        ? null
+                        : Engine.NumericRange(inc with { MinValue = null, MaxValue = null }, cls);
+                    const double filterEps = 1e-9;
+                    var filterInverted = rawMin is { } rawLo1 && rawMax is { } rawHi1 &&
+                        rawLo1 > rawHi1 + filterEps;
+                    var filterOutside = filterSpan is not null &&
+                        ((rawMin is { } rawLo2 && rawLo2 > filterSpan.Max + filterEps) ||
+                         (rawMax is { } rawHi2 && rawHi2 < filterSpan.Min - filterEps));
+                    var filterNatural = !hasFilter ||
+                        ((rawMin is null ||
+                            (filterSpan is not null && rawMin <= filterSpan.Min + filterEps)) &&
+                         (rawMax is null ||
+                            (filterSpan is not null && rawMax >= filterSpan.Max - filterEps)));
+                    var filterImpossible = hasFilter && (filterInverted || filterOutside ||
+                        (!filterNatural && filterSpan is not null &&
+                         normalizedRange.Min is null && normalizedRange.Max is null) ||
+                        (!filterNatural && rawPickFragments.Count == 0));
+                    var displayMin = filterImpossible ? rawMin : normalizedRange.Min;
+                    var displayMax = filterImpossible ? rawMax : normalizedRange.Max;
                     var chipKey = ChipKey(inc);
                     var rangeVersion = _rangeVersions.GetValueOrDefault(chipKey);
                     var incMod = Engine.FindMod(inc.ModId);
@@ -314,11 +340,11 @@
                     var allOfRangeBlocked = blockedHere && _rangeBlockedAllOf;
                     // The natural bound is the stat's own span; clearing it
                     // changes nothing by design, so it is not a fallback.
-                    var minIgnored = displayMin is not null && frag is not null &&
-                        pickFragments.SequenceEqual(
+                    var minIgnored = !filterImpossible && displayMin is not null && frag is not null &&
+                        rawPickFragments.SequenceEqual(
                             Model.PickFragments(inc with { MinValue = null }, cls));
-                    var maxIgnored = displayMax is not null && frag is not null &&
-                        pickFragments.SequenceEqual(
+                    var maxIgnored = !filterImpossible && displayMax is not null && frag is not null &&
+                        rawPickFragments.SequenceEqual(
                             Model.PickFragments(inc with { MaxValue = null }, cls));
                     var rangeUnavailable = inc.IsNamePick && inc.Names!.Count > 1 &&
                         tier is not null && family is not null &&
@@ -386,6 +412,10 @@
                             @if (allOfRangeBlocked)
                             {
                                 <span class="bd-detail bd-warn" title="All of needs one item that can satisfy every pick; this value leaves no common tier or roll.">All of can't meet every pick at this value</span>
+                            }
+                            @if (filterImpossible)
+                            {
+                                <span class="bd-detail bd-warn">filter can't be applied safely; clear or adjust min/max</span>
                             }
                             @if (numeric is not null && (minIgnored || maxIgnored))
                             {

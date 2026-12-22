@@ -134,13 +134,21 @@ outer loop. It runs at data-build time, never in the browser.
   - All-of is legal only when same-family picks have a non-empty tier/value
     intersection. The picker blocks incompatible additions or value edits,
     the All-of switch blocks mode switches, compound picker edits roll back
-    atomically if they would leave an impossible selection, restore/import
-    migration repairs conflicts, and the compiler and paste fail closed with
-    diagnostics instead of emitting an impossible query;
+    atomically if they would leave an impossible selection; restore/import
+    preserves conflicts with a visible warning and backup path, and the
+    compiler and paste fail closed with diagnostics instead of emitting an
+    impossible query;
   - a multi-pick Any-of cannot express name AND range; a uniquely clamped
     range canonicalizes the stored pick to the range term, while a non-unique
-    compound pick is rejected with a diagnostic (and removed/blocked on
-    restore/import and UI) rather than dropping its filter.
+    compound pick is rejected with a diagnostic rather than dropping its
+    filter; restore/import keeps the conflicting pick with a review warning
+    and the compiler/paste fails closed;
+  - mixed same-family Any-of picks whose representations differ (for example
+    Fox-or-better names plus Falcon-or-better range) collapse to one canonical
+    tier union before compiling, so raw and optimized compiles never alternate
+    both forms; restore/import preserves conflicting picks with visible
+    review issues, keeps the original snapshot as a backup, and fails closed
+    until the user resolves them.
   Picker chips and saved picks keep the stored intent; the final query may
   use an equivalent shorter representation only when it wins by length.
 - `EngineService.Combine(... optimize: true)` optimizes the final combined
@@ -198,9 +206,13 @@ outer loop. It runs at data-build time, never in the browser.
   grouping the whole vendor corpus, and the pattern index is hand-built.
   Exact tier range fragments are precomputed into the shipped table
   (`RangeFragments`), and per-tier value/template plans (`TierRangePlans`)
-  compose any selected tier union, so the browser skips the first-use range
-  proof for tier picks and falls back to the runtime planner only for
-  missing/arbitrary intervals.
+  compose common selected tier unions, so the browser skips the first-use
+  range proof for tier picks; large-family non-suffix unions and
+  missing/arbitrary intervals fall back to the runtime planner. Precomputed
+  compact range fragments are used directly; the runtime compaction pass is
+  reserved for fragments that were not shipped. Multi-roll lines derive
+  first-roll spans from `RangeLine` so exact value classes and union values
+  cover every legal first roll.
   The picker's action refresh suppresses the parent-driven duplicate render,
   and single-class anchor validation uses a literal fast path. Compiler
   representation caches (pick candidates, collapsed ranges, normalized

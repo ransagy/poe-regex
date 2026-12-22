@@ -16,7 +16,10 @@ public sealed class CompactionEngine
     private readonly ConcurrentDictionary<string, Lazy<string?>> _rangeCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<string?>> _compactRangeCache =
         new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<string>>> _planCache =
+    /// <summary>One plan batch; Failed is true when a range/filter constraint could not be planned safely.</summary>
+    public sealed record PlanManyResult(IReadOnlyList<string> Fragments, bool Failed);
+
+    private readonly ConcurrentDictionary<string, Lazy<PlanManyResult>> _planCache =
         new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<StatConstraint>>> _constraintCache =
         new(StringComparer.Ordinal);
@@ -177,17 +180,18 @@ public sealed class CompactionEngine
         IReadOnlyCollection<string> allowedPatterns)
     {
         var key = RangePlanKey(pattern, intervals, precision, itemClass, allowedPatterns);
-        string? fragment;
         if (_corpus.TryPrecomputedRangeFragment(key, out var precomputed))
-            fragment = precomputed;
-        else
-            fragment = _rangeCache.GetOrAdd(
-                key,
-                _ => new Lazy<string?>(() =>
-                    BuildRangeFragment(pattern, intervals, precision, itemClass, allowedPatterns))).Value;
+            return precomputed;
+        var fragment = _rangeCache.GetOrAdd(
+            key,
+            _ => new Lazy<string?>(() =>
+                BuildRangeFragment(pattern, intervals, precision, itemClass, allowedPatterns))).Value;
         if (fragment is not null &&
             CompactRangeFragment(pattern, intervals, precision, itemClass, fragment) is { } compact)
             fragment = compact;
+        else if (fragment is null &&
+                 CompactRangeFragment(pattern, intervals, precision, itemClass, null) is { } builtCompact)
+            fragment = builtCompact;
         return fragment;
     }
 
@@ -308,16 +312,18 @@ public sealed class CompactionEngine
         IReadOnlyList<(double Lo, double Hi)> intervals,
         int precision,
         string? itemClass,
-        string fallback)
+        string? fallback)
     {
         var key = RangePlanKey(pattern, intervals, precision, itemClass, [pattern]) +
-                  "\u0001" + fallback.Length.ToString(CultureInfo.InvariantCulture);
+                  "\u0001" + (fallback is null
+                      ? "build"
+                      : fallback.Length.ToString(CultureInfo.InvariantCulture));
         var compact = _compactRangeCache.GetOrAdd(
             key,
             _ => new Lazy<string?>(() =>
             {
                 string? best = null;
-                var limit = fallback.Length;
+                var limit = fallback?.Length ?? int.MaxValue;
                 if (itemClass is null)
                 {
                     best = BuildCompactLeadingDigitRangeFragment(
@@ -337,7 +343,10 @@ public sealed class CompactionEngine
                 }
                 return best;
             })).Value;
-        return compact is not null && compact.Length < fallback.Length ? compact : null;
+        return compact is not null &&
+               (fallback is null || compact.Length < fallback.Length)
+            ? compact
+            : null;
     }
 
     /// <summary>
@@ -1052,19 +1061,13 @@ public sealed class CompactionEngine
                         (line.MinValue == 0 && line.MaxValue == 0))
                         continue;
                     // The fragment replaces the first placeholder. On a
-                    // single-roll line that placeholder spans min..max, but on
-                    // a multi-roll line inside one catalog span it only shows
-                    // the first value: walking 1..2 for `Adds 1 to 2` would
-                    // treat 2 as a first roll and make a narrow exact range
-                    // impossible to prove. Multi-tier thresholds keep the
-                    // full span walk.
-                    var first = (long)Math.Ceiling(line.MinValue - 1e-9);
-                    var last = (long)Math.Floor(line.MaxValue + 1e-9);
-                    if (line.Pattern.Count(ch => ch == SuffixIndex.DigitPlaceholder) > 1 &&
-                        intervals.All(interval =>
-                            interval.Lo >= line.MinValue - 1e-9 &&
-                            interval.Hi <= line.MaxValue + 1e-9))
-                        last = first;
+                    // multi-roll line, min..max spans every roll on the line,
+                    // so derive the first placeholder's own span from the
+                    // range line (`Adds 3–4 to 7–8` -> 3–4). Missing an
+                    // interior roll (such as 4) would skip a legal item.
+                    var (rollLo, rollHi) = FirstRollBounds(line);
+                    var first = (long)Math.Ceiling(rollLo - 1e-9);
+                    var last = (long)Math.Floor(rollHi + 1e-9);
                     if (last - first > 5000) continue;
                     for (var value = first; value <= last; value++)
                     {
@@ -1107,13 +1110,14 @@ public sealed class CompactionEngine
                     if (line.MaxValue < line.MinValue ||
                         (line.MinValue == 0 && line.MaxValue == 0))
                         continue;
-                    if (!OverlapsIntervals(intervals, line.MinValue, line.MaxValue))
+                    var (rollLo, rollHi) = FirstRollBounds(line);
+                    if (!OverlapsIntervals(intervals, rollLo, rollHi))
                         continue;
                     var precision = Math.Max(
                         RangeRegex.PrecisionOf(line.MinValue),
                         RangeRegex.PrecisionOf(line.MaxValue));
                     var advanced = AdvancedStatLine.For(line);
-                    foreach (var value in SpanSamples(line.MinValue, line.MaxValue, precision))
+                    foreach (var value in SpanSamples(rollLo, rollHi, precision))
                     {
                         if (!InIntervals(value, intervals)) continue;
                         if (regex.IsMatch(ReplaceFirstNumber(line.Line, value, precision)))
@@ -1216,11 +1220,12 @@ public sealed class CompactionEngine
                     if (line.MaxValue < line.MinValue ||
                         (line.MinValue == 0 && line.MaxValue == 0))
                         continue;
+                    var (rollLo, rollHi) = FirstRollBounds(line);
                     var precision = Math.Max(
                         RangeRegex.PrecisionOf(line.MinValue),
                         RangeRegex.PrecisionOf(line.MaxValue));
                     var advanced = AdvancedStatLine.For(line);
-                    foreach (var value in SpanSamples(line.MinValue, line.MaxValue, precision))
+                    foreach (var value in SpanSamples(rollLo, rollHi, precision))
                     {
                         var plain = ReplaceFirstNumber(line.Line, value, precision);
                         var ranged = ReplaceFirstNumber(advanced, value, precision);
@@ -1287,6 +1292,44 @@ public sealed class CompactionEngine
         return false;
     }
 
+    private static readonly Regex FirstRollSpan = new(
+        @"([-+]?\d+(?:\.\d+)?)(?:\s*[-\u2013\u2014]\s*([-+]?\d+(?:\.\d+)?))?",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>First numeric span in a catalog range line (single values give lo == hi).</summary>
+    private static bool TryFirstRollSpan(
+        string rangeLine, out double lo, out double hi)
+    {
+        lo = hi = 0;
+        if (string.IsNullOrWhiteSpace(rangeLine)) return false;
+        var match = FirstRollSpan.Match(rangeLine);
+        if (!match.Success) return false;
+        if (!double.TryParse(match.Groups[1].Value, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out lo))
+            return false;
+        if (!match.Groups[2].Success)
+        {
+            hi = lo;
+            return true;
+        }
+        return double.TryParse(match.Groups[2].Value, NumberStyles.Float,
+            CultureInfo.InvariantCulture, out hi);
+    }
+
+    /// <summary>
+    /// The span of the first placeholder this fragment replaces. Multi-roll
+    /// lines store the low of the first roll in MinValue and the high of the
+    /// last roll in MaxValue, so the raw min..max is not the first roll.
+    /// </summary>
+    private static (double Lo, double Hi) FirstRollBounds(StatLineEntry line)
+    {
+        if (line.Pattern.Count(ch => ch == SuffixIndex.DigitPlaceholder) > 1 &&
+            TryFirstRollSpan(line.RangeLine, out var lo, out var hi) &&
+            hi >= lo)
+            return (lo, hi);
+        return (line.MinValue, line.MaxValue);
+    }
+
     private static List<(double Lo, double Hi)> Clamp(
         IReadOnlyList<(double Lo, double Hi)> intervals, double? min, double? max)
     {
@@ -1314,12 +1357,16 @@ public sealed class CompactionEngine
     /// pick, and the family pick become the same canonical constraint.
     /// </summary>
     public IReadOnlyList<string> PlanMany(
+        IReadOnlyList<ModifierRequirement> requirements, string? itemClass) =>
+        PlanManyChecked(requirements, itemClass).Fragments;
+
+    public PlanManyResult PlanManyChecked(
         IReadOnlyList<ModifierRequirement> requirements, string? itemClass)
     {
         var key = PlanKey(requirements, itemClass);
         return _planCache.GetOrAdd(
             key,
-            _ => new Lazy<IReadOnlyList<string>>(
+            _ => new Lazy<PlanManyResult>(
                 () => ComputePlanMany(requirements, itemClass))).Value;
     }
 
@@ -1345,17 +1392,28 @@ public sealed class CompactionEngine
         return (Canonicalize(requirements, itemClass), raw);
     }
 
-    private IReadOnlyList<string> ComputePlanMany(
+    private PlanManyResult ComputePlanMany(
         IReadOnlyList<ModifierRequirement> requirements, string? itemClass)
     {
         var (constraints, raw) = SplitCached(requirements, itemClass);
         var result = new List<string>();
+        var failed = false;
         foreach (var constraint in constraints)
         {
             var planned = PlanConstraint(constraint, itemClass);
             if (planned is not null)
             {
                 result.Add(planned.Text);
+                continue;
+            }
+            // A range/filter constraint must never widen to the generic
+            // family fragment when its exact range cannot be planned.
+            // Multi-pattern/hybrid constraints still use their proven
+            // per-member table fragments below.
+            if (constraint.PreferRange &&
+                (constraint.Impossible || constraint.Patterns.Count == 1))
+            {
+                failed = true;
                 continue;
             }
             // Hybrid/multi-pattern constraints keep the old per-member
@@ -1373,7 +1431,7 @@ public sealed class CompactionEngine
             result.Add(requirement.IsRegex
                 ? requirement.Value
                 : _corpus.Syntax.EscapeLiteral(requirement.Value));
-        return result;
+        return new PlanManyResult(result, failed);
     }
 
     private static string PlanKey(
@@ -1416,6 +1474,7 @@ public sealed class CompactionEngine
                 familyFragment = global;
         }
         if (!IsCleanFragment(familyFragment)) familyFragment = null;
+        if (constraint.Impossible) return null;
         if (constraint.Intervals.Count == 0)
             return familyFragment is null
                 ? null
@@ -1450,6 +1509,7 @@ public sealed class CompactionEngine
             .Max();
         var intervals = constraint.Intervals.Select(i => (i.Lo, i.Hi)).ToList();
         string? range;
+        var composedOnly = false;
         if (intervals.Count == 1)
         {
             // A single tier is already in the exact RangeFragments table; do
@@ -1462,33 +1522,45 @@ public sealed class CompactionEngine
                  IsCleanFragment(single)
                     ? single
                     : null);
+            composedOnly = range is not null &&
+                !_corpus.TryPrecomputedRangeFragment(
+                    RangePlanKey(pattern, intervals, precision, itemClass, [pattern]), out _);
         }
         else
         {
-            range = _corpus.TryComposeTierRange(
+            if (_corpus.TryComposeTierRange(
                     pattern, intervals, itemClass, out var composed) &&
-                IsCleanFragment(composed)
-                ? composed
-                : CachedRangeFragment(
+                IsCleanFragment(composed))
+            {
+                range = composed;
+                composedOnly = true;
+            }
+            else
+            {
+                range = CachedRangeFragment(
                     pattern, intervals, precision, itemClass, [pattern]);
+            }
         }
         if (!IsCleanFragment(range)) range = null;
-        if (range is not null &&
+        if (range is not null && composedOnly &&
             CompactRangeFragment(pattern, intervals, precision, itemClass, range) is { } compact)
             range = compact;
 
         if (constraint.IsFullFamily)
         {
-            if (needsRangeForFullFamily && range is not null)
-                return new PlannedFragment(range, "range");
+            if (needsRangeForFullFamily)
+                return range is null ? null : new PlannedFragment(range, "range");
             if (familyFragment is not null)
                 return new PlannedFragment(familyFragment, "family");
-            if (range is not null)
-                return new PlannedFragment(range, "range");
+            return range is null ? null : new PlannedFragment(range, "range");
         }
 
-        if (constraint.PreferRange && constraint.FamilyHasMultipleValues && range is not null)
-            return new PlannedFragment(range, "range");
+        if (constraint.PreferRange)
+        {
+            if (range is null) return null;
+            if (constraint.FamilyHasMultipleValues)
+                return new PlannedFragment(range, "range");
+        }
 
         var candidates = new List<PlannedFragment>();
         if (range is not null) candidates.Add(new PlannedFragment(range, "range"));

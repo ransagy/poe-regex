@@ -30,6 +30,8 @@ public sealed class EngineService
     private readonly ConcurrentDictionary<(string FamilyKey, string Tiers, string? Class, double? Min, double? Max), Lazy<bool>> _tierExclusive = new();
     private ConcurrentDictionary<string, Lazy<bool>> _allOfFeasible = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<WantedMod>>> _optimizedPicks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, IReadOnlyList<WantedMod>> _normalizedAnyOfPicks =
+        new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<IReadOnlyList<WantedMod>>>> _candidateSetCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<CrossSlotOracle>> _crossSlotOracles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<string?>> _excludeFragments = new(StringComparer.Ordinal);
@@ -484,6 +486,8 @@ public sealed class EngineService
                 "unsatisfiable-all-of",
                 "All of these picks cannot occur together on one item.");
         }
+        if (!matchAll)
+            picks = NormalizeSameFamilyAnyOfPicks(picks, itemClass);
         var included = new List<ModifierRequirement>();
         var requiredGroups = new List<IReadOnlyList<ModifierRequirement>>();
         if (matchAll)
@@ -533,7 +537,7 @@ public sealed class EngineService
             // already canonicalized to that range.
         }
 
-        return Compile(
+        var result = Compile(
             included,
             excludes.Select(ExclusionRequirement),
             itemClass: itemClass,
@@ -541,6 +545,12 @@ public sealed class EngineService
             allowOverflow: true,
             requiredGroups: requiredGroups.Count > 0 ? requiredGroups : null,
             classScope: classScope);
+        if (result.Diagnostics.Any(d => d.Level == DiagnosticLevel.Error))
+        {
+            var error = result.Diagnostics.First(d => d.Level == DiagnosticLevel.Error);
+            return InvalidSelectionResult(error.Code, error.Message);
+        }
+        return result;
     }
 
     /// <summary>The chosen picks and their compiled query after per-scope representation selection.</summary>
@@ -559,6 +569,8 @@ public sealed class EngineService
     {
         var excludesList = excludes.ToList();
         var externalList = externalIncludes?.ToList() ?? [];
+        if (!matchAll)
+            picks = NormalizeSameFamilyAnyOfPicks(picks, itemClass);
         // The picker's canonical tier pick is already the shortest proven
         // representation; skip the optimizer lookup and compile it directly.
         if (picks.Count == 1 && IsCanonicalBestTierPick(picks[0], itemClass))
@@ -596,6 +608,8 @@ public sealed class EngineService
         string? itemClass, IReadOnlyList<string> externalIncludes, ClassScope? classScope,
         bool allowUnion = true)
     {
+        if (!matchAll)
+            picks = NormalizeSameFamilyAnyOfPicks(picks, itemClass);
         var current = picks.ToList();
         var bestResult = CompilePicks(
             current, excludes, matchAll, itemClass, externalIncludes, classScope);
@@ -712,6 +726,8 @@ public sealed class EngineService
     {
         var excludesList = excludes.ToList();
         var externalList = externalIncludes?.ToList() ?? [];
+        if (!matchAll)
+            picks = NormalizeSameFamilyAnyOfPicks(picks, itemClass);
         return SelectCandidatePickSets(picks, matchAll, itemClass, classScope, take)
             .Select(set => new OptimizedCompileResult(
                 CompilePicks(set, excludesList, matchAll, itemClass, externalList, classScope), set))
@@ -1056,6 +1072,129 @@ public sealed class EngineService
             string.Join("\u0002", pick.RangeModIds ?? []),
             pick.MinValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "",
             pick.MaxValue?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "");
+
+    /// <summary>
+    /// Any-of picks that resolve to the same stat family are a union of tier
+    /// sets. Collapse mixed name/range forms into one shortest canonical form
+    /// so the raw compiler and the optimizer never emit both representations
+    /// side by side (for example a Fox-or-better name set plus a Falcon range).
+    /// All-of is never collapsed; its picks are required together.
+    /// </summary>
+    private IReadOnlyList<WantedMod> NormalizeSameFamilyAnyOfPicks(
+        IReadOnlyList<WantedMod> picks, string? itemClass)
+    {
+        if (picks.Count <= 1) return picks;
+        var key = ClassKey(itemClass) + "\u0001" +
+                  string.Join("\u0003", picks.Select(PickSignature));
+        return _normalizedAnyOfPicks.GetOrAdd(key, _ =>
+            ComputeNormalizedAnyOfPicks(picks, itemClass));
+    }
+
+    private IReadOnlyList<WantedMod> ComputeNormalizedAnyOfPicks(
+        IReadOnlyList<WantedMod> picks, string? itemClass)
+    {
+        var groups = new Dictionary<string, List<(int Index, PickTierInfo Info)>>(StringComparer.Ordinal);
+        var untouched = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < picks.Count; i++)
+        {
+            var pick = picks[i];
+            if (pick.IsRawText) continue;
+            var family = FamilyFor(pick, itemClass);
+            if (family is null) continue;
+            var groupKey = family.Key + "\u0001" + (family.IsUnion ? "1" : "0") +
+                           "\u0001" + family.Source;
+            var resolvable = pick.NameRangeRequirement() is null &&
+                             pick.VariantModIds is not { Count: > 0 };
+            var info = resolvable ? ResolvePickTiers(pick, itemClass) : null;
+            if (info is null)
+            {
+                untouched.Add(groupKey);
+                continue;
+            }
+            if (pick.IsNamePick)
+            {
+                if (pick.MinValue is not null || pick.MaxValue is not null)
+                {
+                    untouched.Add(groupKey);
+                    continue;
+                }
+            }
+            else
+            {
+                // Tier range picks always carry their natural min/max span.
+                // A different bound is a user filter and must not be dropped.
+                var natural = TierRangePick(info.Family, info.AnchorTier, info.IsUp);
+                var sameBounds = natural is not null &&
+                    pick.MinValue is not null && pick.MaxValue is not null &&
+                    natural.MinValue is not null && natural.MaxValue is not null &&
+                    Math.Abs(pick.MinValue.Value - natural.MinValue.Value) < 1e-9 &&
+                    Math.Abs(pick.MaxValue.Value - natural.MaxValue.Value) < 1e-9;
+                if (!sameBounds)
+                {
+                    untouched.Add(groupKey);
+                    continue;
+                }
+            }
+            if (!groups.TryGetValue(groupKey, out var list))
+                groups[groupKey] = list = [];
+            list.Add((i, info));
+        }
+
+        var replaceAt = new Dictionary<int, WantedMod>();
+        var remove = new HashSet<int>();
+        foreach (var (groupKey, members) in groups)
+        {
+            if (members.Count < 2 || untouched.Contains(groupKey)) continue;
+            // Only mixed name/range representations need canonicalizing. A
+            // group already expressed as one form stays exactly as stored so
+            // string round-trips keep the user's chosen representation.
+            if (!members.Any(member => picks[member.Index].IsNamePick) ||
+                !members.Any(member => picks[member.Index].IsTierRange))
+                continue;
+            var family = members[0].Info.Family;
+            if (members.Any(member =>
+                    !ReferenceEquals(member.Info.Family, family)))
+                continue;
+            var covered = new HashSet<int>();
+            foreach (var member in members)
+            foreach (var tier in member.Info.CoveredTiers)
+            {
+                var index = family.Tiers.ToList().FindIndex(t => SameTier(t, tier));
+                if (index >= 0) covered.Add(index);
+            }
+            if (covered.Count == 0) continue;
+
+            WantedMod? replacement = null;
+            if (covered.Count == 1)
+            {
+                var index = covered.First();
+                replacement = BestTierPick(family, family.Tiers[index], up: false, itemClass);
+            }
+            else
+            {
+                var lowest = covered.Min();
+                var suffix = Enumerable.Range(lowest, family.Tiers.Count - lowest)
+                    .ToHashSet();
+                if (covered.SetEquals(suffix))
+                    replacement = BestTierPick(family, family.Tiers[lowest], up: true, itemClass);
+            }
+            if (replacement is null) continue;
+            var firstIndex = members.Min(member => member.Index);
+            replaceAt[firstIndex] = replacement;
+            foreach (var member in members)
+                if (member.Index != firstIndex) remove.Add(member.Index);
+        }
+        if (replaceAt.Count == 0) return picks;
+        var result = new List<WantedMod>(picks.Count);
+        for (var i = 0; i < picks.Count; i++)
+        {
+            if (replaceAt.TryGetValue(i, out var replacement))
+                result.Add(replacement);
+            else if (!remove.Contains(i))
+                result.Add(picks[i]);
+        }
+        return result;
+    }
 
     /// <summary>
     /// Workbench exclusions are usually catalog mod ids, but a guide import can
@@ -2152,6 +2291,8 @@ public sealed class EngineService
             .Select(s => PasteCriterionFor(s.Label, s.ClassId, s.Includes, s.MatchAll))
             .ToList();
         var current = Compose(currentCriteria);
+        if (current.Diagnostics.Any(d => d.Level == DiagnosticLevel.Error))
+            return current with { Query = "", Length = 0, Groups = [] };
         if (!optimize || slotList.Count == 0) return current;
         if (slotList.Count == 1)
         {

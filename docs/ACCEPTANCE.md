@@ -1,6 +1,6 @@
 # Acceptance
 
-_Last measured: 2026-12-18; PoE2 from ExileData 1.0.0.5.3, PoE1 from RePoE 3.30.0.6._
+_Last measured: 2026-12-22; PoE2 from ExileData 1.0.0.5.3, PoE1 from RePoE 3.30.0.6._
 
 Acceptance criteria and current evidence for the web workbench. Engine proof is
 covered separately in [`EXACT-TABLE.md`](EXACT-TABLE.md). The end-to-end gate
@@ -26,7 +26,7 @@ counts and exact table are unchanged from 3.30.0.4:
   Class anchors are at least two characters, and `Gloves` uses `Gl`.
 - Import audit: every PoE1 catalog mod/class/display form maps back to its
   source mod (18,666 forms, 0 failures).
-- Tests: 156 core + 576 web + 57 data-build pass.
+- Tests: 156 core + 636 web + 57 data-build pass.
 - Compatibility: previous-release PoE1/PoE2 saved picks, share tokens, and
   query-string fixtures load; retired PoE1 ids are dropped with a notice and
   are never compiled as internal-id literals.
@@ -73,7 +73,8 @@ counts and exact table are unchanged from 3.30.0.4:
   state, and query agree. The optimizer collapses a uniquely clamped min/max
   to numeric-only range; in a multi-pick Any-of that collapse canonicalizes
   the stored pick to the range term, while a non-unique compound pick is
-  rejected with a warning. A blocked or no-op input is reset to the effective
+  preserved with a review warning (restore/import warns and saves a backup)
+  and rejected by the compiler. A blocked or no-op input is reset to the effective
   value. Integer stats use whole numbers and decimal stats keep the displayed
   precision.
 - The range fragment is proven against the catalog: every matched line must
@@ -188,7 +189,7 @@ counts and exact table are unchanged from 3.30.0.4:
   `\+(3[1-9]|4[0-5]).*o (Cold R|Fire R|l.+ce$)`. The 31–45 span and the three
   families are unchanged; 30, 46, and all-elemental lines do not match.
 - A representative four-family added-damage exact selection drops from
-  **96** to **88** characters after factoring the shared `Adds ` prefix. The
+  **96** to **83** characters after factoring the shared `Adds ` prefix. The
   suffix pass does not beat that form because the enclosing parentheses cost
   more than the repeated `ks` saves. The user’s `.*att` form is shorter
   because it is a broader category filter; that is parked as STR-5.
@@ -205,7 +206,7 @@ counts and exact table are unchanged from 3.30.0.4:
   matched catalog lines and range plans: both the 45-char resistance form and
   its 85-char pre-factoring form apply as the same three range picks and
   recompile to the 45-char form; the four-family added-damage form likewise
-  recompiles to 88.
+  recompiles to 83.
   Saved picks and share links store the picks, not the string, and recompile
   against the current factoring. A family-agnostic sweep covers every normal
   family’s tier ranges, random cross-family groups, and snapshot/share
@@ -217,8 +218,9 @@ counts and exact table are unchanged from 3.30.0.4:
   groups unioned and compiles in **234/250**; a Boots item needs both lines and
   one line alone does not match.
 - A narrowed PoE1 Ring cold tier stays exact while the other groups still
-  shorten: **238/250**. The Ring never picks up the shared cold union's wider
-  tiers.
+  shorten: **240/250**. The Ring never picks up the shared cold union's wider
+  tiers, and the all-gear Movement Speed range uses a safe two-digit bound so
+  single-digit corrupted rolls do not broaden into the group.
 - PoE1 10-slot combine in the Release test host: first **~161 ms**, next
   changed state **~39 ms**, cached combine **<1 ms**.
 - Tests: `AnyOfUnionTests`, `Poe1UnionTests`, `ResistanceFactoringTests`,
@@ -247,13 +249,13 @@ PoE2 data is ExileData 1.0.0.5.3 and PoE1 remains RePoE 3.30.0.6.
   Gloves `Polished` keep the name and range groups. The two-group AND works
   for a single pick and All-of; in multi-pick Any-of a unique clamped range
   canonicalizes to the range term, while a non-unique compound pick is
-  rejected/removed instead of dropping its filter.
+  rejected/preserved with a review warning instead of dropping its filter.
 - All-of feasibility: same-family picks intersect tier sets and numeric
   intervals; empty intersection is illegal (for example `Polished` +
   `Burnished`). The picker, `PickBreakdown` All-of switch and range edits,
-  restore/import migration, combined paste, and compiler all refuse or repair
-  it; compound picker edits are transactional and no impossible query is
-  emitted.
+  restore/import migration, combined paste, and compiler all refuse or
+  preserve it with a visible review warning; compound picker edits are
+  transactional and no impossible query is emitted.
 - All gear / union scope: `BestTierPick` resolves union tiers with the same
   non-overlap rule (overlapping Physical Damage keeps the exact name set;
   non-overlapping Movement Speed keeps the range). The optimizer picks the
@@ -297,8 +299,27 @@ PoE2 data is ExileData 1.0.0.5.3 and PoE1 remains RePoE 3.30.0.6.
   name with range ids, legacy names gain range ids). It runs after
   workbench/snapshot loads, saved-pick loads and undo, shared-link restores,
   and import previews.
-- Tests: 156 core + 57 data-build + 629 web; `build.sh`, PWA manifest/offline
-  and update scenarios pass; `AnyOfUnionTests` lengths are 276/301 after
+- Mixed same-family Any-of name/range picks collapse to one canonical
+  representation in both raw `CompilePicks` and the optimizer (for example
+  Fox-or-better names union Falcon-or-better range emits only the Fox name
+  set). All-gear Movement Speed lower-tier picks stay bounded to their chosen
+  tiers (`^(1\d|20).*v.+eed$` for the first three tiers). Impossible All-of
+  choices remain disabled with a visible explanation; family rows expand and
+  collapse in one click.
+- Non-destructive restore/import: conflicting tier picks and impossible
+  filters are preserved and reported instead of dropped or repaired silently.
+  A restore banner explains the issue, keeps state for review, auto-saves the
+  original snapshot, and offers an explicit backup action; the picker and
+  saved-pick/import previews surface the same review warning. The compiler and
+  paste composer fail closed instead of emitting a misleading query.
+- Tier-range tables were regenerated with correct first-roll spans for
+  multi-roll lines and compact union values (all contiguous unions for small
+  families, suffix unions for large ones): 5,350 `RangeFragments` / 783
+  `TierRangePlans` (PoE1) and 6,179 / 914 (PoE2). Precomputed compact range
+  fragments are returned without a first-click runtime compaction proof, so
+  first tier selection of flat added damage stays fast.
+- Tests: 156 core + 57 data-build + 636 web; `build.sh`, PWA manifest/offline
+  and update scenarios pass; `AnyOfUnionTests` lengths are 284/309/373 after
   keeping the leading global-range anchor; web-perf and tier matrix refreshed
   below.
 
@@ -309,69 +330,58 @@ Release wwwroot, headless Chromium, cache disabled.
 
 ### 1920×1080
 
-Two balanced 5-run passes (branch/main order reversed between passes; the
-table shows the mean of the two pass p50/p95 figures and the same-host
-`main` p50).
+Three 5-run passes on the .NET 11 main build comparison (the production
+`main` baseline is commit `7977a8f`); the table shows branch mean p50/p95
+and the same-host `main` mean p50/p95.
 
 | Action | p50 | p95 | main p50 | Budget |
 |---|---:|---:|---:|---:|
-| boot to interactive | 2156 ms | 2486 ms | 2314 ms | < 2500 ms |
-| bulk add `++` | 69 ms | 88 ms | 64 ms | < 50 ms |
-| mode: advanced | 69 ms | 82 ms | 77 ms | < 50 ms |
-| builder open | 62 ms | 76 ms | 67 ms | < 50 ms |
-| 10-slot paste update | 111 ms | 125 ms | 106 ms | < 50 ms |
-| explain cold | 113 ms | 137 ms | 109 ms | < 500 ms |
-| import parse 5 items | 55 ms | 64 ms | 61 ms | < 100 ms |
-| advanced: gloves resistance up | 86 ms | 95 ms | 76 ms | — |
+| boot to interactive | 1613 ms | 1649 ms | 1605 ms | < 2500 ms |
+| bulk add `++` | 44.8 ms | 48.0 ms | 40.6 ms | < 50 ms |
+| mode: advanced | 89.7 ms | 93.0 ms | 89.5 ms | < 50 ms |
+| builder open | 50.5 ms | 55.4 ms | 49.8 ms | < 50 ms |
+| 10-slot paste update | 80.7 ms | 84.8 ms | 73.3 ms | < 50 ms |
+| explain cold | 90.4 ms | 94.9 ms | 89.1 ms | < 500 ms |
+| import parse 5 items | 44.0 ms | 53.6 ms | 40.8 ms | < 100 ms |
+| advanced: gloves resistance up | 52.4 ms | 57.0 ms | 45.6 ms | — |
+| advanced: pick helmet | 100.5 ms | 105.8 ms | 86.9 ms | — |
+| advanced: pick gloves | 52.1 ms | 54.5 ms | 41.2 ms | — |
 
-Advanced per-slot picks measured **49–129 ms** p50 (main baseline
-**47–119 ms**); slot focus measured **13–108 ms**. The branch matched or
-improved boot, mode advanced, builder open, family pick, slot focus, and
-import parse; cold first-pick and optimizer actions remain about 3–10 ms
-slower on this host (`advanced: gloves resistance up` 86 vs 76 ms p50,
-10-slot paste update 111 vs 106 ms, bulk add 69 vs 64 ms). The first ring
-pick reuses the full-family union table fragment, and the 8-slot advanced
-query shortens from 344 to 296 characters. Long tasks across the two passes:
-**80–82 over 50 ms, 0 over 200 ms, max 125–130 ms** (main baseline 70–86
-over 50 ms, 0 over 200 ms, max 104–129 ms). Timings vary with host load;
-compare actions within a run and verify no long task passes the 200 ms gate.
+Advanced per-slot picks measured **40–101 ms** p50 (main baseline
+**40–87 ms**); slot focus measured **~63 ms** both. Boot, mode advanced,
+builder open, family pick, exclusion pick, slot focus, explain, and picker
+expand/collapse matched the main baseline within run noise. The combined-paste
+optimizer and its final-query `CrossSlotOracle` gate add **~7–14 ms** on
+advanced picks and the 10-slot paste update (`pick helmet` 100.5 vs 86.9 ms,
+10-slot paste update 80.7 vs 73.3 ms); bulk add and import parse add
+3–4 ms. The shorter query and correctness proof are the tradeoff; all
+actions stayed far below the 500 ms gate and no action added a >200 ms long
+task. Long tasks across the three passes: **41–45 over 50 ms, 0 over 200 ms,
+max 90 ms** (main baseline 39–43 over 50 ms, 0 over 200 ms, max 86 ms).
+Timings vary with host load; compare actions within a run and verify no long
+task passes the 200 ms gate.
 
-Fresh-bench first pick (both `Runner's or better` and the exact `+` on
-Sprinter's) measures **~65–68 ms p50** at 1× CPU with a **~55 ms** max long
-task; a second exact tier composes at **~24 ms** with no long task. At 4×
-the first pick is **~275–300 ms** and the second is **~110–115 ms**. Exact
-tier ranges are precomputed in the shipped table (`RangeFragments`), and
-per-tier value/template plans (`TierRangePlans`) compose any selected tier
-union without another range proof. The click still pays the combined-paste
-plan and the picker refresh; the action render is no longer duplicated by
-the parent's state-change render, and single-class anchor validation uses a
-literal fast path.
+The shipped `RangeFragments`/`TierRangePlans` tables were regenerated with
+correct first-roll spans, complete union values for common families, and
+compact minified JSON (the embedded PoE2 table is smaller than the previous
+release's table while carrying more entries). Precomputed compact range
+fragments are used directly without a first-click runtime compaction proof;
+non-suffix large-family unions fall back to the proven runtime planner.
+The first ring pick reuses the full-family union table fragment, and the
+8-slot advanced query shortens from 344 to 296 characters.
 
-Factoring verification on the release build: cache-reset multi-pick compile
-adds ~10–35 µs and 6–25 KB; browser first/exact/up/post-first/disjoint actions
-stay within ±2.5 ms at 1× CPU and within run variance at 4×. First importing
-the resistance and added-damage forms parsed in 345–437 ms and applied in
-68–99 ms. The first cold advanced class-scoped resistance `≥` pick measured
-**50.0 ms p50 / 54.6 ms p95** in the new web-perf action (was ~1.5 s before
-the plan/display fix). On the final branch build, the first cold advanced
-class-scoped resistance `≥` pick measured **86.0 ms p50 / 94.5 ms p95**
-across the balanced passes (same-host `main` baseline 76.2 / 85.2 ms). The
-tier matrix ran **1,649** first/middle/last tier actions with **0 errors**:
-exact p50 21.1 / p95 36.5 / max 247.6 ms; `≥` p50 26.3 / p95 48.4 / max
-140.4 ms (same-host `main` exact p50 21.8 / p95 30.6 / max 226.7 ms; `≥` p50
-25.1 / p95 48.4 / max 100.8 ms). The matrix gate is 500 ms.
-No action added a >200 ms long task.
+Tier matrix on the final branch build: **1,649** first/middle/last tier
+actions with **0 errors**: exact p50 **17.0 ms** / p95 22.3 ms / max 174.5 ms;
+`≥` p50 **20.1 ms** / p95 28.6 ms / max 115.4 ms. The matrix gate is 500 ms;
+no action added a >200 ms long task.
 
-The PoE1 profile, lazy data loader, and game rail raised boot to about
-2.2 s on this host, under the 2.5 s budget. Bulk add, mode advanced, builder
-open, the 10-slot paste, explain, import, and per-slot picks are above the
-50 ms target on this slower host sample; the budget is a target, not a hard
-failure. Compile and combine results are
-cached by semantic key, one `CompactionEngine` and `PasteComposer` are
-reused per session, global display shapes come from catalog forms, the range
-proof uses unsorted proof lines, a clean literal tail narrows the proof scan,
-and matched proof lines and safe roll hits are cached across interval unions;
-those changes removed the 1.9 s first-pick and 0.7 s class-change long tasks.
+Compile and combine results are cached by semantic key, one
+`CompactionEngine` and `PasteComposer` are reused per session, global display
+shapes come from catalog forms, the range proof uses unsorted proof lines, a
+clean literal tail narrows the proof scan, and matched proof lines and safe
+roll hits are cached across interval unions. The picker action refresh
+suppresses the parent-driven duplicate render, and single-class anchor
+validation uses a literal fast path.
 
 ### Narrow and low-end
 
@@ -420,7 +430,7 @@ rerun it on a quiet host before treating it as a regression signal.
   changes two desecrated sword Ready Stance mods from increased to reduced
   Movement Speed Penalty while Readied. The vendor corpus has 139,211 lines.
 - Exact table: 822 global patterns, 27 classes, 3,313 class fragments, 0
-  unresolved; 6,136 range fragments and 847 tier plans. The matrix proof covers
+  unresolved; 6,179 range fragments and 914 tier plans. The matrix proof covers
   4,705 scopes with 0 failures and `shortestProven: true`.
 - **All gear** has a `Classes:` chip inside the mod search row, before the
   text field. Empty means every item class; `✓` includes and `⊘` excludes,
@@ -461,7 +471,7 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 607 web + 57 data-build. New coverage includes the
+- Tests: 156 core + 636 web + 57 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste

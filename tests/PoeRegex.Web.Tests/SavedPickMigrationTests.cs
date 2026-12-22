@@ -106,7 +106,7 @@ public class SavedPickMigrationTests
     }
 
     [Fact]
-    public void IllegalAllOf_SameFamilyTiers_RepairsToOnePick()
+    public void IllegalAllOf_SameFamilyTiers_IsPreservedAndReported()
     {
         var family = Family("Gloves", "PhysicalDamage");
         var polished = Engine.BestTierPick(
@@ -123,17 +123,18 @@ public class SavedPickMigrationTests
         Engine.CompilePicks(
             state.CriteriaFor("gloves").Included, [], true, "Gloves").Query.Should().BeEmpty();
 
-        SavedPickMigration.Migrate(state, Engine).Should().BeGreaterThan(0);
-        var crit = state.CriteriaFor("gloves");
-        crit.Included.Should().ContainSingle();
-        crit.MatchAll.Should().BeFalse("one pick no longer needs All of");
-        Engine.CompilePicks(crit.Included, crit.Excluded, crit.MatchAll, "Gloves")
-            .Query.Should().NotBeNullOrWhiteSpace();
         SavedPickMigration.Migrate(state, Engine).Should().Be(0);
+        var crit = state.CriteriaFor("gloves");
+        crit.Included.Should().HaveCount(2, "nothing destructive happens without confirmation");
+        crit.MatchAll.Should().BeTrue();
+        Engine.CompilePicks(crit.Included, crit.Excluded, crit.MatchAll, "Gloves")
+            .Query.Should().BeEmpty("the compiler fails closed");
+        SavedPickMigration.Analyze(state, Engine)
+            .Should().Contain(i => i.Code == "unsatisfiable-all-of");
     }
 
     [Fact]
-    public void AnyOfUniqueNameMinimum_MigratesToRangePick()
+    public void AnyOfUniqueNameMinimum_IsPreservedAndCompilesViaUniqueCollapse()
     {
         var family = Family("Body Armour", "IncreasedLife");
         var virile = family.Tiers.Single(t => t.Name == "Virile");
@@ -146,19 +147,18 @@ public class SavedPickMigrationTests
         state.AddInclude("body", named);
         state.AddInclude("body", new WantedMod("Strength1"));
 
-        SavedPickMigration.Migrate(state, Engine).Should().Be(1);
+        SavedPickMigration.Migrate(state, Engine).Should().Be(0);
         var crit = state.CriteriaFor("body");
         crit.Included.Should().HaveCount(2);
-        var range = crit.Included.Single(p => p.IsTierRange);
-        range.IsNamePick.Should().BeFalse();
-        range.MinValue.Should().Be(125);
+        crit.Included.Single(p => p.ModId == virile.Anchor.Id).MinValue.Should().Be(125);
+        SavedPickMigration.Analyze(state, Engine).Should().BeEmpty();
         Engine.CompilePicks(crit.Included, [], false, "Body Armour").Query
             .Should().NotBeNullOrWhiteSpace();
         SavedPickMigration.Migrate(state, Engine).Should().Be(0);
     }
 
     [Fact]
-    public void AnyOfNonUniqueNameMinimum_DropsUnrepresentablePick()
+    public void AnyOfNonUniqueNameMinimum_IsPreservedAndReported()
     {
         var family = Family("Gloves", "PhysicalDamage");
         var polished = Engine.BestTierPick(
@@ -171,16 +171,16 @@ public class SavedPickMigrationTests
         state.AddInclude("gloves", polished);
         state.AddInclude("gloves", new WantedMod("Strength1"));
 
-        SavedPickMigration.Migrate(state, Engine).Should().Be(1);
+        SavedPickMigration.Migrate(state, Engine).Should().Be(0);
         var crit = state.CriteriaFor("gloves");
-        crit.Included.Should().ContainSingle();
-        crit.Included[0].ModId.Should().Be("Strength1");
-        Engine.CompilePicks(crit.Included, [], false, "Gloves").Query
-            .Should().NotBeNullOrWhiteSpace();
+        crit.Included.Should().HaveCount(2, "the unrepresentable filter stays visible for review");
+        Engine.CompilePicks(crit.Included, [], false, "Gloves").Query.Should().BeEmpty();
+        SavedPickMigration.Analyze(state, Engine)
+            .Should().Contain(i => i.Code == "unexpressible-any-of-range");
     }
 
     [Fact]
-    public void AnyOfAdjacentNonUniqueNameMinimums_DropEveryUnrepresentablePick()
+    public void AnyOfAdjacentNonUniqueNameMinimums_AreAllPreserved()
     {
         var family = Family("Gloves", "PhysicalDamage");
         var polished = Engine.BestTierPick(
@@ -197,12 +197,12 @@ public class SavedPickMigrationTests
         state.AddInclude("gloves", polished);
         state.AddInclude("gloves", burnished);
 
-        SavedPickMigration.Migrate(state, Engine).Should().Be(2);
+        SavedPickMigration.Migrate(state, Engine).Should().Be(0);
         var crit = state.CriteriaFor("gloves");
-        crit.Included.Should().ContainSingle();
-        crit.Included[0].ModId.Should().Be("Strength1");
-        Engine.CompilePicks(crit.Included, [], false, "Gloves").Query
-            .Should().NotBeNullOrWhiteSpace();
+        crit.Included.Should().HaveCount(3);
+        Engine.CompilePicks(crit.Included, [], false, "Gloves").Query.Should().BeEmpty();
+        SavedPickMigration.Analyze(state, Engine)
+            .Count(i => i.Code == "unexpressible-any-of-range").Should().Be(2);
         SavedPickMigration.Migrate(state, Engine).Should().Be(0);
     }
 
@@ -222,6 +222,30 @@ public class SavedPickMigrationTests
         Engine.CompilePicks(state.Global.Included, [], false, null).Query
             .Should().NotBeNullOrWhiteSpace();
         SavedPickMigration.Migrate(state, Engine).Should().Be(0);
+    }
+
+    [Fact]
+    public void ImpossibleMinimum_IsPreservedWithIssueAndFailsClosed()
+    {
+        var family = Family("Body Armour", "IncreasedLife");
+        var virile = family.Tiers.Single(t => t.Name == "Virile");
+        var pick = Engine.BestTierPick(family, virile, false, "Body Armour")!
+            with { MinValue = 999 };
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.SelectSlot("body");
+        state.SetSlotClass("body", "Body Armour");
+        state.AddInclude("body", pick);
+
+        SavedPickMigration.Migrate(state, Engine).Should().Be(0);
+        var stored = state.CriteriaFor("body").Included.Single();
+        stored.MinValue.Should().Be(999, "invalid user data must not be cleared silently");
+        SavedPickMigration.Analyze(state, Engine)
+            .Should().Contain(i => i.Code == "impossible-filter");
+        Engine.CompilePicks([stored], [], false, "Body Armour").Query.Should().BeEmpty();
+        Engine.Combine(
+            [("body", "Body Armour", (IEnumerable<WantedMod>)[stored], false)],
+            [], allowOverflow: true).Query.Should().BeEmpty();
     }
 
     [Fact]

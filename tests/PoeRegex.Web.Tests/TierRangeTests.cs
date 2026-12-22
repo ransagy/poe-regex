@@ -160,7 +160,7 @@ public class TierRangeTests
 
         var query = Engine.CompilePicks([pick], [], matchAll: false, itemClass: "Body Armour").Query;
 
-        query.Should().Contain("1[45]\\d");
+        query.Should().Be("\": Bod\" \"\\+1[4-9]\\d.*fe\"");
         query.Should().NotContain("[234567]");
         query.Should().NotContain("(1[4-9]");
         ItemMatcher.Match(query, ["Item Class: Body Armours", "+140 to maximum Life"])

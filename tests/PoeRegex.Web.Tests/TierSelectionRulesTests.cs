@@ -284,7 +284,7 @@ public class TierSelectionRulesTests
     }
 
     [Fact]
-    public void SnapshotValidator_AllowsSingleAnyOfNameMin_RejectsMultiAnyOf()
+    public void SnapshotValidator_AllowsNameMinInAnyOf()
     {
         var family = Family("Body Armour", "IncreasedLife");
         var virile = family.Tiers.Single(t => t.Name == "Virile");
@@ -301,7 +301,7 @@ public class TierSelectionRulesTests
         multi.AddInclude("body", new WantedMod("Strength1"));
         multi.SetMatchAll("body", false);
         SnapshotValidator.IsValid(WorkbenchSnapshot.Capture(multi, "poe2"))
-            .Should().BeFalse("a multi-pick Any-of cannot store un-collapsed name+range min");
+            .Should().BeTrue("conflicting restores are preserved and explained instead of dropped");
     }
 
     [Fact]
@@ -495,4 +495,42 @@ public class TierSelectionRulesTests
             tier, null, family);
         cut.Find(".bd-row.inc .bd-detail").TextContent.Should().Be("= " + expected);
     }
+    [Fact]
+    public void PickBreakdown_BurnishedAndPolishedAnyOf_ShowsAllOfRefusal()
+    {
+        using var ctx = Context();
+        var engine = ctx.Services.GetRequiredService<EngineService>();
+        var family = ModFamilies.Group(engine.ModsForClass("Gloves"))
+            .First(f => f.Key == "PhysicalDamage");
+        var polished = engine.BestTierPick(
+            family, family.Tiers.Single(t => t.Name == "Polished"), false, "Gloves")!;
+        var burnished = engine.BestTierPick(
+            family, family.Tiers.Single(t => t.Name == "Burnished"), false, "Gloves")!;
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.SelectSlot("gloves");
+        state.SetSlotClass("gloves", "Gloves");
+        state.AddInclude("gloves", polished);
+        state.AddInclude("gloves", burnished);
+        state.CriteriaFor("gloves").MatchAll.Should().BeFalse();
+        var paste = engine.Combine(
+            [("gloves (Gloves)", "Gloves",
+                (IEnumerable<WantedMod>)state.CriteriaFor("gloves").Included, false)],
+            [], allowOverflow: true, optimize: true);
+        paste.Query.Should().NotBeEmpty("Any of Burnished or Polished is a valid search");
+        var model = new SearchModel(engine, state);
+        model.Update(null, paste);
+
+        var cut = ctx.Render<PickBreakdown>(p => p
+            .Add(x => x.Model, model)
+            .Add(x => x.State, state));
+
+        var allOf = cut.Find("#logic-all-gloves");
+        allOf.HasAttribute("disabled").Should().BeTrue();
+        allOf.GetAttribute("title").Should().Contain("All of isn't possible");
+        cut.Find(".logic-note").TextContent.Should().Contain("cannot occur together");
+        state.CriteriaFor("gloves").MatchAll.Should().BeFalse(
+            "the impossible All of choice must not be silently applied");
+    }
+
 }

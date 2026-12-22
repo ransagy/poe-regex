@@ -361,6 +361,53 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     public IReadOnlyList<string> PickFragments(WantedMod pick, string? cls) =>
         engine.PickFragments(pick, cls);
 
+    /// <summary>The picks selected by the same optimizer pass that produces the query.</summary>
+    public IReadOnlyList<WantedMod> OptimizedPicks(SlotCriteria crit, string? cls, bool classless)
+    {
+        if (crit.Included.Count == 0) return [];
+        var classScope = classless ? crit.ClassScope : null;
+        return engine.CompilePicksOptimized(
+            crit.Included, crit.Excluded, crit.MatchAll, cls,
+            state.ExternalIncludes, classScope).Picks;
+    }
+
+    /// <summary>
+    /// Fragments shown on a stored pick row, mapped to the representation the
+    /// optimizer chose for the final query so the row and result string agree.
+    /// </summary>
+    public IReadOnlyList<string> DisplayFragments(
+        WantedMod pick, IReadOnlyList<WantedMod> stored, IReadOnlyList<WantedMod> optimized,
+        string? cls)
+    {
+        var index = -1;
+        for (var i = 0; i < stored.Count; i++)
+        {
+            if (ReferenceEquals(stored[i], pick) || stored[i].Equals(pick))
+            {
+                index = i;
+                break;
+            }
+        }
+        WantedMod? chosen = null;
+        if (optimized.Count == stored.Count && index >= 0)
+            chosen = optimized[index];
+        else
+        {
+            chosen = optimized.FirstOrDefault(o => o.Equals(pick) || o.SamePick(pick));
+            if (chosen is null && index >= 0)
+            {
+                chosen = optimized.FirstOrDefault(o =>
+                    o.ModId == pick.ModId ||
+                    (o.RangeModIds is { Count: > 0 } rangeIds &&
+                     pick.RangeModIds is { Count: > 0 } pickIds &&
+                     pickIds.Any(rangeIds.Contains)) ||
+                    (o.IsNamePick && pick.IsNamePick &&
+                     o.Names!.Any(pick.Names!.Contains)));
+            }
+        }
+        return engine.PickFragments(chosen ?? pick, cls);
+    }
+
     public string? ExcludeFragment(string exc) => engine.ExcludeFragment(exc);
 
     public bool IsHot(int index) => _hot.Contains(index);

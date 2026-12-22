@@ -51,11 +51,6 @@ public static class SnapshotValidator
         && (classless ? crit.ClassId is not null : IsText(crit.ClassId))
         && crit.Included is { Count: <= MaxPicks } && crit.Included.All(IsValid)
         && crit.Excluded is { Count: <= MaxPicks } && crit.Excluded.All(IsText)
-        && (crit.MatchAll || crit.Included.Count <= 1 ||
-            !crit.Included.Any(pick =>
-                pick.IsNamePick &&
-                pick.RangeModIds is { Count: > 0 } &&
-                (pick.MinValue is not null || pick.MaxValue is not null)))
         && IsValid(crit.ClassScope);
 
     private static bool IsValid(ClassScope? scope) =>

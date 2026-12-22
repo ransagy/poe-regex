@@ -137,7 +137,7 @@
                                         TierPicked(t, m) && TierAllowsValueFilter(t, m)));
                                 var excludedTiers = fam.Tiers.Count(t =>
                                     TierExcluded(fam, t, crit.Excluded));
-                                var expanded = _expanded.Contains(fam.Key) || _autoExpanded.Contains(fam.Key);
+                                var expanded = IsExpanded(fam.Key);
                                 // Soul Cores and Abyssal Eyes are one-row augments: a
                                 // caret/"1 tier" control adds noise and no information.
                                 var singleTierAugment = fam.IsAugmentLike && fam.Tiers.Count == 1;
@@ -425,6 +425,7 @@
     private IReadOnlyList<ModFamily> _suffixes = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _autoExpanded = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private bool _bulkVisible;
     private bool _bulkOverflow;
     private bool _bulkTooMany;
@@ -785,9 +786,25 @@
             : $"{what}, {_bulkLength} of {_bulkLimit} characters";
     }
 
+    private bool IsExpanded(string key) =>
+        _expanded.Contains(key) ||
+        (_autoExpanded.Contains(key) && !_collapsed.Contains(key));
+
     private void Toggle(string key)
     {
-        if (!_expanded.Add(key)) _expanded.Remove(key);
+        if (IsExpanded(key))
+        {
+            _expanded.Remove(key);
+            _autoExpanded.Remove(key);
+            _collapsed.Add(key);
+        }
+        else
+        {
+            _collapsed.Remove(key);
+            _expanded.Add(key);
+        }
+        _allowRender = true;
+        _skipRender = false;
     }
 
     /// <summary>

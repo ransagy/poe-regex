@@ -111,6 +111,11 @@ internal static class TierRangeBuilder
                 .ToList();
 
             var filledTiers = new List<TierRangeValue>();
+            // Fill every interval this template can prove. Other templates can
+            // cover low tiers with a different tail (for example `+1\d to
+            // maximum Life` vs `+1\d.*fe`); an interval this template cannot
+            // prove must be skipped, not allowed to discard the whole plan and
+            // its compact union values.
             foreach (var interval in entries
                          .Select(entry => (entry.Lo, entry.Hi))
                          .Distinct()
@@ -120,11 +125,7 @@ internal static class TierRangeBuilder
                 var value = FindPlanValue(
                     engine, chosen.Key, meta.Pattern, meta.Class, meta.Precision,
                     interval, entries);
-                if (value is null)
-                {
-                    filledTiers = null;
-                    break;
-                }
+                if (value is null) continue;
                 filledTiers.Add(new TierRangeValue
                 {
                     Lo = interval.Lo,
@@ -216,9 +217,15 @@ internal static class TierRangeBuilder
         int precision, IReadOnlyList<TierRangeValue> tiers)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Small families keep every contiguous union compact value. Large
+        // plans keep only suffix unions (used by "or better" picks); other
+        // unions are rare and the runtime planner compacts them on demand.
+        // This keeps the shipped table object graph near the old size.
+        var keepAll = tiers.Count <= 6;
         for (var start = 0; start < tiers.Count; start++)
         for (var end = start + 1; end < tiers.Count; end++)
         {
+            if (!keepAll && end != tiers.Count - 1) continue;
             var selected = tiers.Skip(start).Take(end - start + 1).ToList();
             if (selected.All(tier => IsExact(tier.Lo, tier.Hi))) continue;
             var intervals = selected.Select(tier => (tier.Lo, tier.Hi)).ToList();
