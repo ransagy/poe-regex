@@ -434,7 +434,7 @@ public static class RangeRegex
     {
         if (lo == hi) return ((char)('0' + lo)).ToString();
         if (lo == 0 && hi == 9) return @"\d";
-        return $"[{lo}-{hi}]";
+        return "[" + DigitRuns(Enumerable.Range(lo, hi - lo + 1).ToList()) + "]";
     }
 
     private static IEnumerable<string> DecimalCandidates(

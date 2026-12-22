@@ -196,6 +196,9 @@ query import did not change.
 
 - [ ] Confirm old snapshots restore and recompile; retired mod ids are dropped
   and reported, never compiled as internal ids.
+- [ ] Confirm legacy default exact/up tier range picks migrate to the current
+  exact name/name-set/range form on restore, while user min/max filters and
+  custom ranges are preserved.
 - [ ] Save the current picks, clear them, and reload; confirm the same query
   and match semantics. Do the same through an old share token from
   `Fixtures/Compatibility/`.

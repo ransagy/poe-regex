@@ -135,6 +135,22 @@
             <button type="button" class="link" id="notice-dismiss" @onclick="() => _notice = null">Dismiss</button>
         </p>
     }
+    @if (_restoreIssues.Count > 0)
+    {
+        <div class="bench-notice restore-warning" role="alert" id="restore-issues">
+            <div>
+                <strong>Restored picks need review — nothing was removed.</strong>
+            </div>
+            <ul>
+                @foreach (var issue in _restoreIssues)
+                {
+                    <li>@issue.Scope: @issue.Message</li>
+                }
+            </ul>
+            <button type="button" class="link" id="restore-save-backup" @onclick="SaveRestoreBackup">Save backup</button>
+            <button type="button" class="link" id="restore-issues-dismiss" @onclick="() => _restoreIssues = []">Dismiss</button>
+        </div>
+    }
 
     <div class="bench-bar">
         <ModeSwitch State="State" />
@@ -260,6 +276,7 @@
     private double _ttX;
     private double _ttY;
     private string? _notice;
+    private IReadOnlyList<RestoreIssue> _restoreIssues = [];
     private int _savedPicksVersion;
     private bool _openingShared;
     private bool _stale;
@@ -301,9 +318,17 @@
                     id => Engine.FindMod(id) is not null,
                     Engine.IsKnownExclusion,
                     Engine.HasClass);
-                if (removed.Count > 0)
+                var migrated = SavedPickMigration.Migrate(State, Engine);
+                _restoreIssues = SavedPickMigration.Analyze(State, Engine);
+                if (removed.Count > 0) _notice = RetiredNotice(removed.Count);
+                if (_restoreIssues.Count > 0)
                 {
-                    _notice = RetiredNotice(removed.Count);
+                    _notice = (_notice is null ? "" : _notice + " ") +
+                        $"Restored with {_restoreIssues.Count} issue(s); picks were kept for review.";
+                    await BackupSnapshotAsync(saved, "Before repair");
+                }
+                else if (migrated > 0)
+                {
                     await Persistence.SaveAsync(
                         WorkbenchSnapshot.Capture(State, Games.Current), Games.Current);
                 }
@@ -406,6 +431,10 @@
                 id => Engine.FindMod(id) is not null,
                 Engine.IsKnownExclusion,
                 Engine.HasClass);
+            var migrated = SavedPickMigration.Migrate(State, Engine);
+            _restoreIssues = SavedPickMigration.Analyze(State, Engine);
+            if (_restoreIssues.Count > 0)
+                await BackupSnapshotAsync(shared, "Shared link before repair");
             // Persist before announcing the handoff so another tab cannot
             // reload into the previous workbench.
             await Persistence.SaveAsync(WorkbenchSnapshot.Capture(State, Games.Current), Games.Current);
@@ -415,6 +444,10 @@
                 ? "Opened shared picks. Your earlier picks are saved under Saved picks."
                 : "Opened shared picks.";
             if (removed.Count > 0) _notice += " " + RetiredNotice(removed.Count);
+            if (_restoreIssues.Count > 0)
+                _notice += $" Loaded with {_restoreIssues.Count} issue(s); picks were kept for review.";
+            else if (migrated > 0)
+                _notice += " Legacy tier picks were normalized.";
         }
         finally
         {
@@ -433,7 +466,20 @@
     {
         try
         {
-            var current = SnapshotCodec.CaptureCriteria(State, Games.Current);
+            return await BackupSnapshotAsync(
+                SnapshotCodec.CaptureCriteria(State, Games.Current), prefix);
+        }
+        catch
+        {
+            return BackupOutcome.Failed;
+        }
+    }
+
+    private async Task<BackupOutcome> BackupSnapshotAsync(WorkbenchSnapshot snapshot, string prefix)
+    {
+        try
+        {
+            var current = snapshot with { TestItems = [] };
             var fingerprint = SnapshotCodec.CanonicalEncode(current);
             var savedPicks = await Persistence.LoadSavedPicksAsync(Games.Current);
             if (savedPicks.Any(r =>
@@ -444,12 +490,24 @@
                 $"{prefix}, {DateTime.Now:yyyy-MM-dd HH:mm}",
                 DateTimeOffset.UtcNow, current, Games.Current));
             await Persistence.SaveSavedPicksAsync(savedPicks, Games.Current);
+            _savedPicksVersion++;
             return BackupOutcome.Added;
         }
         catch
         {
             return BackupOutcome.Failed;
         }
+    }
+
+    private async Task SaveRestoreBackup()
+    {
+        var outcome = await BackupPicksAsync("Backup before repair");
+        _notice = outcome switch
+        {
+            BackupOutcome.Added => "Saved a backup under Saved picks.",
+            BackupOutcome.AlreadyPresent => "A backup of these picks is already under Saved picks.",
+            _ => "The backup could not be saved.",
+        };
     }
 
     [JSInvokable]
@@ -494,6 +552,10 @@
         _warmScheduled = false;
         var removed = Games.TakeRemovedPicks();
         if (removed.Count > 0) _notice = RetiredNotice(removed.Count);
+        _restoreIssues = SavedPickMigration.Analyze(State, Engine);
+        if (_restoreIssues.Count > 0)
+            _notice = (_notice is null ? "" : _notice + " ") +
+                $"Restored with {_restoreIssues.Count} issue(s); picks were kept for review.";
         foreach (var item in State.TestItems)
             item.Reheal(Engine);
         Recompute();
@@ -642,7 +704,8 @@
                     active.SelectMany(v => v.Criteria.Excluded)
                         .Concat(State.Global.Excluded).Distinct(StringComparer.Ordinal),
                     allowOverflow: true,
-                    externalIncludes: State.ExternalIncludes);
+                    externalIncludes: State.ExternalIncludes,
+                    optimize: true);
             }
         }
         _tasks = tasks;
@@ -677,8 +740,8 @@
     {
         // allowOverflow: a picked string always keeps its value; over-budget
         // states render with the k/N meter instead of a placeholder.
-        var result = Engine.CompilePicks(
-            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope);
+        var result = Engine.CompilePicksOptimized(
+            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope).Result;
         return new TaskView(cardId, title, itemClass, result);
     }
 

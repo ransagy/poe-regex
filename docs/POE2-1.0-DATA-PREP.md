@@ -59,7 +59,7 @@ change from increased to reduced Movement Speed Penalty while Readied. The
 vendor corpus grows to 139,211 lines (+4): the changed desecrated sword lines
 and updated Boots base-property lines (Evasion Rating 133, Ward 33, and
 requirements). The exact table is regenerated with 822 global patterns, 3,313
-class fragments, 6,136 range fragments, 847 tier plans, 0 unresolved, and
+class fragments, 6,179 range fragments, 914 tier plans, 0 unresolved, and
 4,705/4,705 proven scopes with 0 shorter candidates; the changed reduced
 penalty pattern solves to `died$` globally, `ied$` on One Hand Sword, and `lt`
 on Two Hand Sword. The 3,313 class fragments reflect the removed old

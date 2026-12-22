@@ -140,6 +140,9 @@
 
     private SearchModel? _subscribed;
     private WantedMod? _minBusy;
+    private string? _rangeBlockedId;
+    private bool _rangeBlockedAllOf;
+    private readonly Dictionary<string, int> _rangeVersions = new(StringComparer.Ordinal);
     private int? _hotAnyOfIndex;
 
     private static bool CoversTier(WantedMod pick, ModTier tier)
@@ -186,6 +189,7 @@
 
     protected override void OnParametersSet()
     {
+        ClearRangeBlock();
         if (ReferenceEquals(_subscribed, Model)) return;
         if (_subscribed is not null) _subscribed.HotChanged -= Repaint;
         Model.HotChanged += Repaint;
@@ -211,6 +215,7 @@
         var cls = variant?.Criteria.ClassId;
         var scopeKey = SearchModel.ScopeKey(slot, variantIndex);
         var regularIncluded = crit.Included.Where(p => !p.IsRawText).ToList();
+        var optimizedPicks = Model.OptimizedPicks(crit, cls, classless: slot is null && State.Mode != "advanced");
         var familyIndex = regularIncluded.Count == 0
             ? null
             : ModFamilies.IndexOf(families);
@@ -219,19 +224,25 @@
             <div class="bd-logic">
                 @if (crit.Included.Count > 1)
                 {
+                    var clsId = slot is null ? null : cls;
+                    var allOfFeasible = Engine.IsAllOfFeasible(crit.Included, clsId);
                     <span class="logic-seg" role="group" aria-label="How these picks combine">
                         <button type="button" id="logic-any-@scopeKey" class="@(crit.MatchAll ? "" : "on")"
                                 aria-pressed="@(crit.MatchAll ? "false" : "true")"
                                 disabled="@ReadOnly"
                                 title="Light up items with at least one of these mods"
-                                @onclick="() => State.SetMatchAll(slot, false, variantIndex)">Any of</button>
+                                @onclick="() => SetAllOf(slot, variantIndex, false, clsId)">Any of</button>
                         <button type="button" id="logic-all-@scopeKey" class="@(crit.MatchAll ? "on" : "")"
                                 aria-pressed="@(crit.MatchAll ? "true" : "false")"
-                                disabled="@ReadOnly"
-                                title="Light up only items with every one of these mods"
-                                @onclick="() => State.SetMatchAll(slot, true, variantIndex)">All of</button>
+                                disabled="@(ReadOnly || !allOfFeasible)"
+                                title="@(allOfFeasible ? "Light up only items with every one of these mods" : "All of isn't possible: these picks cannot occur together on one item.")"
+                                @onclick="() => SetAllOf(slot, variantIndex, true, clsId)">All of</button>
                     </span>
-                    @if (crit.MatchAll && cls is not null && Model.MergedToAny(cls))
+                    @if (!allOfFeasible)
+                    {
+                        <span class="logic-note">All of isn't possible: these picks cannot occur together on one item.</span>
+                    }
+                    else if (crit.MatchAll && cls is not null && Model.MergedToAny(cls))
                     {
                         <span class="logic-note" title="Two slots of the same item class share one block in the combined string">Shares a block with another @SearchModel.SlotLabel(slot!) slot, so it matches any of these.</span>
                     }
@@ -244,7 +255,41 @@
             <ul class="bd-list" @onmouseenter="() => { if (!crit.MatchAll) Model.Hot(scopeBlocks); }">
                 @foreach (var inc in regularIncluded)
                 {
-                    var frag = Model.PickFragment(inc, cls);
+                    var rawPickFragments = Model.PickFragments(inc, cls);
+                    var frag = rawPickFragments.FirstOrDefault();
+                    var pickFragments = Model.DisplayFragments(
+                        inc, crit.Included, optimizedPicks, cls);
+                    var displayFrag = pickFragments.Count > 0
+                        ? string.Join(" ", pickFragments)
+                        : null;
+                    var rawMin = inc.MinValue;
+                    var rawMax = inc.MaxValue;
+                    var hasFilter = rawMin is not null || rawMax is not null;
+                    var normalizedRange = hasFilter
+                        ? Engine.NormalizeFilter(inc, cls, rawMin, rawMax)
+                        : (Min: (double?)null, Max: (double?)null);
+                    var filterSpan = !hasFilter || inc.IsRawText
+                        ? null
+                        : Engine.NumericRange(inc with { MinValue = null, MaxValue = null }, cls);
+                    const double filterEps = 1e-9;
+                    var filterInverted = rawMin is { } rawLo1 && rawMax is { } rawHi1 &&
+                        rawLo1 > rawHi1 + filterEps;
+                    var filterOutside = filterSpan is not null &&
+                        ((rawMin is { } rawLo2 && rawLo2 > filterSpan.Max + filterEps) ||
+                         (rawMax is { } rawHi2 && rawHi2 < filterSpan.Min - filterEps));
+                    var filterNatural = !hasFilter ||
+                        ((rawMin is null ||
+                            (filterSpan is not null && rawMin <= filterSpan.Min + filterEps)) &&
+                         (rawMax is null ||
+                            (filterSpan is not null && rawMax >= filterSpan.Max - filterEps)));
+                    var filterImpossible = hasFilter && (filterInverted || filterOutside ||
+                        (!filterNatural && filterSpan is not null &&
+                         normalizedRange.Min is null && normalizedRange.Max is null) ||
+                        (!filterNatural && rawPickFragments.Count == 0));
+                    var displayMin = filterImpossible ? rawMin : normalizedRange.Min;
+                    var displayMax = filterImpossible ? rawMax : normalizedRange.Max;
+                    var chipKey = ChipKey(inc);
+                    var rangeVersion = _rangeVersions.GetValueOrDefault(chipKey);
                     var incMod = Engine.FindMod(inc.ModId);
                     var family = incMod is null ? null : familyIndex?.GetValueOrDefault(incMod.Id);
                     var tier = family?.Tiers
@@ -286,14 +331,21 @@
                             : Engine.NumericRange(inc, cls) is { IsRanged: true } span
                                 ? span
                                 : null;
+                    var anyOfNameRange = inc.IsNamePick && inc.RangeModIds is { Count: > 0 } &&
+                        !crit.MatchAll && crit.Included.Count > 1;
+                    var blockedHere = _rangeBlockedId == chipKey;
+                    var nameRangeBlocked = anyOfNameRange &&
+                        (displayMin is not null || displayMax is not null ||
+                         (blockedHere && !_rangeBlockedAllOf));
+                    var allOfRangeBlocked = blockedHere && _rangeBlockedAllOf;
                     // The natural bound is the stat's own span; clearing it
                     // changes nothing by design, so it is not a fallback.
-                    var minIgnored = inc.MinValue is { } minValue && frag is not null &&
-                        (numeric is null || minValue > numeric.Min + 1e-9) &&
-                        frag == Model.PickFragment(inc with { MinValue = null }, cls);
-                    var maxIgnored = inc.MaxValue is { } maxValue && frag is not null &&
-                        (numeric is null || maxValue < numeric.Max - 1e-9) &&
-                        frag == Model.PickFragment(inc with { MaxValue = null }, cls);
+                    var minIgnored = !filterImpossible && displayMin is not null && frag is not null &&
+                        rawPickFragments.SequenceEqual(
+                            Model.PickFragments(inc with { MinValue = null }, cls));
+                    var maxIgnored = !filterImpossible && displayMax is not null && frag is not null &&
+                        rawPickFragments.SequenceEqual(
+                            Model.PickFragments(inc with { MaxValue = null }, cls));
                     var rangeUnavailable = inc.IsNamePick && inc.Names!.Count > 1 &&
                         tier is not null && family is not null &&
                         !Engine.TierRangeAvailable(family, tier, up: true, cls);
@@ -307,6 +359,15 @@
                         inc.Names.All(naturalNames.Contains)
                         ? Engine.TierCoveredRangeLabel(family, tier)
                         : null;
+                    if (equivalentRange is not null &&
+                        (displayMin is not null || displayMax is not null) &&
+                        family is not null && tier is not null &&
+                        Engine.TierRangePick(family, tier, up: true) is { } upRangePick)
+                    {
+                        equivalentRange = Engine.TierRangeLabel(
+                            upRangePick with { MinValue = displayMin, MaxValue = displayMax },
+                            tier, cls, family);
+                    }
                     var coveredExcluded = family is null
                         ? []
                         : family.Tiers
@@ -344,6 +405,18 @@
                             {
                                 <span class="bd-detail bd-warn">tier names (no safe range)</span>
                             }
+                            @if (nameRangeBlocked)
+                            {
+                                <span class="bd-detail bd-warn" title="This minimum is not unique to the selected tier. Use a value whose clamped range identifies it, or All of.">min needs a unique range or All of</span>
+                            }
+                            @if (allOfRangeBlocked)
+                            {
+                                <span class="bd-detail bd-warn" title="All of needs one item that can satisfy every pick; this value leaves no common tier or roll.">All of can't meet every pick at this value</span>
+                            }
+                            @if (filterImpossible)
+                            {
+                                <span class="bd-detail bd-warn">filter can't be applied safely; clear or adjust min/max</span>
+                            }
                             @if (numeric is not null && (minIgnored || maxIgnored))
                             {
                                 <span class="bd-detail bd-warn">range not enforceable; using the family fragment</span>
@@ -359,16 +432,18 @@
                             var mode = numeric.Precision > 0 ? "decimal" : "numeric";
                             <span class="bd-range">
                                 <input class="bd-min @(minIgnored ? "noop" : "") @(busy ? "working" : "")" type="number" inputmode="@mode" min="0" step="@step"
-                                       id="min-@scopeKey-@ChipKey(inc)" placeholder="@(busy ? "…" : "min")" autocomplete="off"
+                                       @key="(scopeKey, chipKey, true, rangeVersion)"
+                                       id="min-@scopeKey-@chipKey" placeholder="@(busy ? "…" : "min")" autocomplete="off"
                                        aria-busy="@(busy ? "true" : "false")"
-                                       value="@FormatRangeValue(fullFamilyRange ? null : inc.MinValue)"
+                                       value="@FormatRangeValue(displayMin)"
                                        title="@(busy ? "Applying the range…" : minIgnored ? "No effect at this value: this pick already matches every value" : "Only match this value or higher")"
                                        aria-label="@($"Minimum value for {label}")"
                                        @onchange="e => SetRange(slot, variantIndex, inc, cls, e, min: true, family, tier)" />
                                 <input class="bd-min @(maxIgnored ? "noop" : "") @(busy ? "working" : "")" type="number" inputmode="@mode" min="0" step="@step"
-                                       id="max-@scopeKey-@ChipKey(inc)" placeholder="@(busy ? "…" : "max")" autocomplete="off"
+                                       @key="(scopeKey, chipKey, false, rangeVersion)"
+                                       id="max-@scopeKey-@chipKey" placeholder="@(busy ? "…" : "max")" autocomplete="off"
                                        aria-busy="@(busy ? "true" : "false")"
-                                       value="@FormatRangeValue(fullFamilyRange ? null : inc.MaxValue)"
+                                       value="@FormatRangeValue(displayMax)"
                                        title="@(busy ? "Applying the range…" : maxIgnored ? "No effect at this value: this pick already matches every value" : "Only match this value or lower")"
                                        aria-label="@($"Maximum value for {label}")"
                                        @onchange="e => SetRange(slot, variantIndex, inc, cls, e, min: false, family, tier)" />
@@ -378,10 +453,10 @@
                         {
                             <span></span>
                         }
-                        @if (frag is not null)
+                        @if (displayFrag is not null)
                         {
-                            <code class="bd-frag" title="@frag">@frag</code>
-                            <span class="bd-n" title="@($"{frag.Length} characters on its own")">@frag.Length<span class="bd-unit"> chars</span></span>
+                            <code class="bd-frag" title="@displayFrag">@displayFrag</code>
+                            <span class="bd-n" title="@($"{displayFrag.Length} characters on its own")">@displayFrag.Length<span class="bd-unit"> chars</span></span>
                         }
                         else
                         {
@@ -631,12 +706,32 @@
             : (string.Join(" / ", factions), "source-desecrated");
     }
 
+    private void SetAllOf(string? slot, int? variant, bool allOf, string? cls)
+    {
+        var crit = State.CriteriaFor(slot, variant);
+        if (allOf && !Engine.IsAllOfFeasible(crit.Included, cls)) return;
+        ClearRangeBlock();
+        State.SetMatchAll(slot, allOf, variant);
+    }
+
+    private void ClearRangeBlock()
+    {
+        _rangeBlockedId = null;
+        _rangeBlockedAllOf = false;
+    }
+
+    private void BumpRangeVersion(WantedMod pick)
+    {
+        var key = ChipKey(pick);
+        _rangeVersions[key] = _rangeVersions.GetValueOrDefault(key) + 1;
+    }
+
     private async Task SetRange(
         string? slot, int? variant, WantedMod pick, string? cls, ChangeEventArgs e, bool min,
         ModFamily? family = null, ModTier? tier = null)
     {
         var text = e.Value?.ToString()?.Trim();
-        var precision = tier?.Precision ?? Engine.NumericRange(pick, cls)?.Precision ?? 0;
+        var precision = Engine.NumericRange(pick, cls)?.Precision ?? tier?.Precision ?? 0;
         double? value = null;
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0)
         {
@@ -644,54 +739,83 @@
             // game's precision (2.03 stays 2.03).
             value = precision == 0 ? Math.Floor(v) : v;
         }
-        var lo = min ? value : pick.MinValue;
-        var hi = min ? pick.MaxValue : value;
+        var rawLo = min ? value : pick.MinValue;
+        var rawHi = min ? pick.MaxValue : value;
+        var crit = State.CriteriaFor(slot, variant);
+        var target = pick;
 
-        // A family pick with a numeric filter becomes a range pick in place,
-        // so its label, tier marks, and actions use the same representation
-        // as any other range.
-        if (!pick.IsNamePick && pick.VariantModIds is { Count: > 0 } &&
-            family is not null && (lo is not null || hi is not null))
+        // A legacy exact name pick missing range metadata gains it before
+        // normalization so its min/max can AND with the name.
+        if (pick.IsNamePick && pick.Names is { Count: 1 } &&
+            pick.RangeModIds is not { Count: > 0 } &&
+            family is not null && tier is { IsRanged: true } &&
+            (rawLo is not null || rawHi is not null) &&
+            Engine.TierRangePick(family, tier, up: false)?.RangeModIds is { Count: > 0 } rangeIds)
         {
-            var rangePick = new WantedMod(
-                pick.ModId,
-                MinValue: lo,
-                MaxValue: hi,
-                RangeModIds: family.MemberIds
-                    .OrderBy(id => id, StringComparer.Ordinal)
-                    .ToList());
-            _minBusy = pick;
-            await InvokeAsync(StateHasChanged);
-            State.ReplaceInclude(slot, pick, rangePick, variant);
-            _minBusy = null;
+            target = pick with { RangeModIds = rangeIds };
+        }
+
+        if (target.IsNamePick && target.RangeModIds is not { Count: > 0 } &&
+            (rawLo is not null || rawHi is not null))
+        {
+            _rangeBlockedId = ChipKey(pick);
+            _rangeBlockedAllOf = false;
+            BumpRangeVersion(pick);
             await InvokeAsync(StateHasChanged);
             return;
         }
 
-        // An exact ranged tier can keep its short affix-name form until the
-        // user actually filters; the first min/max entry converts it to the
-        // equivalent range pick in place.
-        if (pick.IsNamePick && pick.Names is { Count: 1 } &&
-            family is not null && tier is { IsRanged: true })
+        var normalized = Engine.NormalizeFilter(target, cls, rawLo, rawHi);
+        var updated = target with { MinValue = normalized.Min, MaxValue = normalized.Max };
+        if (updated.IsNamePick &&
+            (updated.MinValue is not null || updated.MaxValue is not null) &&
+            !crit.MatchAll && crit.Included.Count > 1)
         {
-            var rangePick = Engine.TierRangePick(family, tier, up: false);
-            if (rangePick is not null)
+            var collapsed = Engine.CollapseUniqueNameRange(updated, cls);
+            if (collapsed is null)
             {
-                _minBusy = pick;
+                _rangeBlockedId = ChipKey(pick);
+                _rangeBlockedAllOf = false;
+                BumpRangeVersion(pick);
                 await InvokeAsync(StateHasChanged);
-                State.ReplaceInclude(
-                    slot, pick, rangePick with { MinValue = lo, MaxValue = hi }, variant);
-                _minBusy = null;
+                return;
+            }
+            var collapsedNormalized = Engine.NormalizeFilter(
+                collapsed, cls, collapsed.MinValue, collapsed.MaxValue);
+            updated = collapsed with
+            {
+                MinValue = collapsedNormalized.Min,
+                MaxValue = collapsedNormalized.Max,
+            };
+        }
+
+        if (crit.MatchAll && crit.Included.Count > 1)
+        {
+            var candidate = crit.Included
+                .Select(existing => existing.SamePick(pick) ? updated : existing)
+                .ToList();
+            if (!Engine.IsAllOfFeasible(candidate, cls))
+            {
+                _rangeBlockedId = ChipKey(pick);
+                _rangeBlockedAllOf = true;
+                BumpRangeVersion(pick);
                 await InvokeAsync(StateHasChanged);
                 return;
             }
         }
 
+        ClearRangeBlock();
+        if (updated.Equals(pick))
+        {
+            BumpRangeVersion(pick);
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
         // Paint the working state before the (possibly first-use) compile, so
         // the first range entry never looks like a frozen input.
         _minBusy = pick;
         await InvokeAsync(StateHasChanged);
-        State.SetRange(slot, pick, lo, hi, variant);
+        State.ReplaceInclude(slot, pick, updated, variant);
         _minBusy = null;
         await InvokeAsync(StateHasChanged);
     }

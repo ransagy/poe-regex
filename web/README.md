@@ -154,9 +154,11 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   caret) with a dim tier count, a quiet `+` for the plain stat (any tier,
   compiled across every tier variant) and
   a dim `−` for the whole family; expanding shows the tiers, each with its
-  real range first and the affix name after it, where `+` compiles the affix-name literal
-  (specific tier), `↑` compiles that name and every better tier
-  (`… or better`, by required level), `−` excludes by name; chips join a
+  real range first and the affix name after it, where `+` compiles the exact
+  tier (its affix name when the roll span overlaps another tier, otherwise
+  the shorter range or name), `↑` compiles that tier or better (the exact
+  name set when a range would match a worse tier, otherwise the shorter range
+  or name; `… or better`, by required level), `−` excludes by name; chips join a
   multi-line family with `/`; rows sit under sticky `Prefixes` / `Suffixes`
   headers (two columns when the editor is wide, stacked when narrow; no
   per-row tags) and the family tooltip names the content (`Show 6 tiers of
@@ -320,16 +322,48 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   block; a search cannot be both included and excluded. Mods/tiers that
   compile to the same query share one selection: the active one carries the
   chip, the others stay visible as `covered` with a `⇄` switch button. Picks
-  that cover more than one numeric value take `min` and `max` values; an
-  exact ranged tier in a multi-value family uses the range form, and a
-  legacy exact name pick converts on the first filter. A single fixed value
-  (`+1 Skills`, one fixed tier) hides both. Integer stats accept whole numbers, and decimal
-  stats keep the game's displayed precision. The range is compiled into the same quoted fragment
-  as the family text, so it targets the first roll and cannot be satisfied by
-  a range endpoint in `roll(low-high)`. Hovering a block, segment, pick, or
-  section highlights the matching parts. Tier picks in a multi-value family
-  use one combined range fragment for exact and up tiers; a single-value
-  family keeps the shorter affix-name form. Same-family exact tiers coalesce
+  that cover more than one numeric value take `min` and `max` values;
+  requested bounds normalize to the pick's natural span (natural/no-op bounds
+  render empty; out-of-span bounds clear from state/input/label, including on
+  restore; a blocked or no-op input resets to the effective value). A
+  family pick keeps its family identity and attaches the filter, with
+  filter-aware tier marks and counts. Exact/up name picks stay exact in the
+  picker and keep their affix label while carrying range metadata; an exact
+  name pick adds a
+  separate range requirement for a
+  single pick or All-of (including All gear, where range metadata is
+  preserved so clearing the filter returns to the name), and a legacy exact
+  name pick without range metadata gains those ids on the first filter (as do
+  reconstructed/imported exact and up name picks). The
+  optimizer may collapse a uniquely clamped name+min span to the shorter
+  numeric-only range; in a multi-pick Any-of that canonicalizes the pick to
+  the range term. A non-unique
+  Any-of compound pick hides the numeric controls and
+  shows `exact name + min needs All of or one pick` instead of silently
+  dropping the filter; restore/import keeps the pick, shows a visible review
+  warning, preserves the original snapshot as a backup, and compilation fails
+  closed. Mixed same-family Any-of picks with different representations (for
+  example Fox-or-better names plus Falcon-or-better range) canonicalize to one
+  tier union in raw and optimized compiles. All-of is
+  legal only when one item can satisfy every pick: same-family picks must
+  intersect in tiers/values (for example Gloves `Polished` + `Burnished` is
+  illegal), so the picker blocks incompatible adds and value edits, compound
+  tier/family/up edits roll back atomically instead of dropping picks or
+  clearing All-of mode, the All-of switch is disabled with a reason and the
+  breakdown shows the refusal inline, restore/import keeps conflicting picks
+  with a visible warning and backup instead of dropping them, and the
+  compiler emits no query. An up
+  name set's equivalent-range detail reflects its active filter. A single
+  fixed value (`+1 Skills`, one fixed tier)
+  hides both. Integer stats accept whole numbers, and decimal stats keep the
+  game's displayed precision. For a range pick the range is compiled into
+  the same quoted fragment as the family text, so it targets the first roll
+  and cannot be satisfied by a range endpoint in `roll(low-high)`. Hovering a
+  block, segment, pick, or section highlights the matching parts. Tier picks
+  use one combined range fragment when the exact/up span cannot match another
+  tier; overlapping exact tiers use the affix name and overlapping up tiers
+  use the exact name set. A single-value family keeps the shorter affix-name
+  form. Same-family exact tiers coalesce
   into one range chip, and a full-family range uses the family label, so
   four exact tiers, “Stallion’s or better”, and the family pick are the same
   search. Exact toggles one tier: on a covered tier it splits/trims the
@@ -351,7 +385,10 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   individually stay a range until the family row converts them to the
   family pick. The pick row shows the explicit range (for example
   `20–35% increased Movement Speed`); a legacy name-up row shows the compact
-  equivalent range (`= 20–35% increased Movement Speed`). A range pick marks
+  equivalent range (`= 20–35% increased Movement Speed`). Family rows expand
+  and collapse in one click even when a search auto-expanded them. All-gear
+  Movement Speed lower-tier picks stay bounded to their chosen tiers rather
+  than widening to the full family. A range pick marks
   its first tier as the anchor (`✓`, picked) and its other tiers as `⇄`
   range-covered; the up button shows a range state instead of looking like a
   plain add. Cross-slot ranges
@@ -377,13 +414,46 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   offers a hard reload so it cannot overwrite the newer state. Automatic
   backups are skipped when an identical saved pick already exists. Links and
   saved picks are untrusted:
-  `SnapshotValidator` rejects missing or blank strings, null list entries,
+  A restore with conflicting or impossible picks is non-destructive: the
+  original snapshot is auto-backed up under Saved picks, a banner explains
+  each issue and keeps every pick for review, and the banner offers an
+  explicit backup action. Import previews show the same review warning before
+  apply. `SnapshotValidator` rejects missing or blank strings, null list entries,
   out-of-range minimums, unknown slots, unknown versions and implausible
   counts, and decoding also rejects tokens past the length cap or more than
   64 KB of JSON. Saved picks that fail the check are skipped on load. The
   saved-picks dialog traps focus and restores it to the opener; share URLs
   longer than 8,000 characters are refused with a “save your picks instead”
   message.
+- Per-scope and combined optimization: the stored chip and saved pick describe
+  the user's intent; the final query may use an equivalent shorter
+  representation. `CompilePicksOptimized` picks the shortest proven form for
+  every selection shape (single, disjoint, family, `≥`, min/max, Any/All,
+  All-gear/global, per-slot and restored picks): overlapping exact/up tiers
+  keep names, uniquely clamped name+min collapses to a numeric-only range, a
+  filter covering the whole tier is dropped, safe any-of tiers union to one
+  range, All-gear ranges may use compact bounded global forms derived
+  from the proven global family fragment (for example
+  `^(15|[23][05]).*v.+eed$`), and two-placeholder `Adds # to #` ranges reuse
+  a proven shape/family tail (`Adds \d\d.*p`, `Adds \d\d.*si.*ks`) instead
+  of the full mod text. Precomputed `RangeFragments` are already compacted
+  and used directly, avoiding first-click runtime compaction proofs for tier
+  picks; `TierRangePlans` fill complete template unions so composed ranges
+  stay shortest. Every alternative is proved against the
+  catalog/vendor corpus and accepted only when strictly shorter. Representation
+  caches resolve shortest picks independently of exclusions/keywords, and
+  paste candidate sets and oracle probes are cached per pick shape. The combined
+  paste optimizer searches the top per-scope candidates across slots (exact
+  enumeration for small pastes, an eight-prefix beam for large ones) and
+  accepts a shorter result only when the final-query oracle agrees with the
+  standard composed query on synthetic per-slot catalog items (every tier at
+  high rolls, low rolls too when a filter is present, plain and all-pick
+  probes); otherwise it falls back to
+  the standard query. Restoring saved workbench state, saved picks, share
+  links, undo, and the
+  import preview migrates old default exact/up tier ranges to the current
+  exact form in class and All-gear scopes; user custom ranges are preserved
+  and no-op/out-of-span bounds clear.
 - The assemble dialog disables what can't be built instead of only warning
   after the fact (`ItemRules.CanAdd`, same rules as `Validate`): Normal
   disables the whole mod list and the search (the list dims; Save still
@@ -395,10 +465,14 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   game's order: implicits, then prefixes, then suffixes — stable within a
   kind (`ItemDisplay`).
 - Mod picking compiles what it says: a plain family pick keeps the stat-text
-  fragment (matches every tier); a tier pick compiles the quoted affix name
-  (`"Snowy"`), because the name is the only text that distinguishes tiers
-  in-game; `↑` compiles the whole name set from that tier up in one quoted
-  alternation. Tier order is RePoE `required_level` — the UI never shows
+  fragment (matches every tier); an exact tier pick uses its quoted affix
+  name when the roll span overlaps another tier, otherwise the shorter proven
+  exact range or name; `↑` uses the exact name set when a range would also
+  match a worse tier, otherwise the shorter range or name set (All-gear
+  union picks use the same non-overlap rule and compact bounded global
+  ranges). The stored pick stays the intent; an equivalent shorter query may
+  be emitted by the optimizer. Tier order is RePoE `required_level` — the UI
+  never shows
   game tier numbers (the game's own numbering is not derivable from data).
   One limitation is inherent to text matching: when two affixes share a
   stat line's text (e.g. the hybrid phys%+accuracy prefix and the pure
@@ -481,8 +555,11 @@ Acceptance criteria and current measurements:
 - Each pick that covers more than one numeric value has min and max boxes.
   The range compiles into the same combined fragment as the family text, so
   it targets the first roll; the boxes sit next to the pick's cost. A single
-  fixed value (one fixed tier or `+1 Skills`) shows neither box; a legacy
-  exact ranged name pick converts to its range pick on the first entry. A
-  tier-up range can be narrowed without adding a separate block.
+  fixed value (one fixed tier or `+1 Skills`) shows neither box; adding a
+  filter to an exact name pick keeps the name with range ids attached (and
+  clearing it returns to the name), while a legacy pick without range ids
+  gains them on the first entry. The optimizer collapses a uniquely clamped
+  span to numeric-only range. A tier-up range can be narrowed without adding
+  a separate block.
 - Publish is the unoptimized interpreter build (25 MB `wwwroot`); browser AOT
   needs the `wasm-tools` workload (requires sudo to install).

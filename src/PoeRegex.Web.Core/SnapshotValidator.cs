@@ -65,9 +65,12 @@ public static class SnapshotValidator
         && IsTextList(pick.Names) && IsTextList(pick.VariantModIds)
         && (pick.RangeModIds is null ||
             (pick.RangeModIds.Count <= MaxRangeModIds && pick.RangeModIds.All(IsText)))
-        && !(pick.IsNamePick && pick.RangeModIds is { Count: > 0 })
-        && (pick.MinValue is not { } min || (!pick.IsNamePick && WantedMod.IsValidMinValue(min)))
-        && (pick.MaxValue is not { } max || (!pick.IsNamePick && WantedMod.IsValidMaxValue(max)))
+        && (pick.MinValue is not { } min ||
+            ((!pick.IsNamePick || pick.RangeModIds is { Count: > 0 }) &&
+             WantedMod.IsValidMinValue(min)))
+        && (pick.MaxValue is not { } max ||
+            ((!pick.IsNamePick || pick.RangeModIds is { Count: > 0 }) &&
+             WantedMod.IsValidMaxValue(max)))
         && (pick.MinValue is not { } lo || pick.MaxValue is not { } hi || lo <= hi);
 
     private static bool IsTextList(IReadOnlyList<string>? list) =>

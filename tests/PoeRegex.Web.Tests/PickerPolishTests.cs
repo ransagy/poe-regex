@@ -131,23 +131,23 @@ public class PickerPolishTests
     }
 
     [Fact]
-    public void PickBreakdown_ShowsVisibleRangeFallback()
+    public void PickBreakdown_ShowsWarningWhenFilterCannotBeAppliedSafely()
     {
         using var ctx = Context();
         var engine = ctx.Services.GetRequiredService<EngineService>();
         var state = new WorkbenchState();
-        // All resistances has a real span but its family fragment already
-        // covers every roll, so a min cannot change the compiled text.
         state.AddInclude(null, new WantedMod("AllResistances1", MinValue: 4));
+        var query = engine.CompilePicks(state.Global.Included, [], false, null);
+        query.Query.Should().BeEmpty("an unplannable filter must not silently broaden to the family");
         var model = new SearchModel(engine, state);
-        model.Update(engine.CompilePicks(state.Global.Included, [], false, null), null);
+        model.Update(query, null);
 
         var cut = ctx.Render<PickBreakdown>(p => p
             .Add(x => x.Model, model)
             .Add(x => x.State, state));
 
         cut.FindAll(".bd-min").Should().HaveCount(2);
-        cut.Find(".bd-warn").TextContent.Should().Contain("range not enforceable");
+        cut.Find(".bd-warn").TextContent.Should().Contain("can't be applied safely");
     }
 
     [Fact]
@@ -339,9 +339,10 @@ public class PickerPolishTests
 
         var pick = state.CriteriaFor("boots").Included.Should().ContainSingle().Subject;
         pick.MinValue.Should().Be(20);
-        pick.IsTierRange.Should().BeTrue(
-            "the family pick converts to the canonical range on the first filter");
-        pick.RangeModIds.Should().HaveCount(boots.MemberIds.Count);
+        pick.IsTierRange.Should().BeFalse(
+            "a family pick with min/max keeps its family identity");
+        pick.VariantModIds.Should().NotBeNullOrEmpty();
+        pick.RangeModIds.Should().BeNull();
         var query = engine.Combine(
             [("boots (Boots)", "Boots",
                 (IEnumerable<WantedMod>)state.CriteriaFor("boots").Included, false)],
@@ -358,10 +359,21 @@ public class PickerPolishTests
                 ["Item Class: Boots", $"{value}% increased Movement Speed"]).Match
                 .Should().BeFalse($"{value}% is below the 20+ filter");
         }
+
+        var picker = ctx.Render<ModPicker>(p => p
+            .Add(x => x.State, state)
+            .Add(x => x.Scope, "boots")
+            .Add(x => x.Mods, engine.ModsForClass("Boots")));
+        var toggle = picker.Find("#fam-toggle-MovementVelocity1");
+        if (toggle.GetAttribute("aria-expanded") != "true") toggle.Click();
+        picker.FindAll(".fam-row.picked .picked-count").Should().BeEmpty(
+            "the family stays one family pick, not 13 individually picked tiers");
+        picker.FindAll(".tier-row.family-covered").Should().HaveCount(4,
+            "only tiers whose roll spans meet the min filter are covered");
     }
 
     [Fact]
-    public async Task PickBreakdown_ExactRangedName_ConvertsToRangeOnMin()
+    public async Task PickBreakdown_ExactRangedName_KeepsNameAndRangeOnMin_AndClearsBackToName()
     {
         using var ctx = Context();
         var engine = ctx.Services.GetRequiredService<EngineService>();
@@ -388,20 +400,94 @@ public class PickerPolishTests
         await cut.Find($"#min-body-{tier.Anchor.Id}-n-Virile").ChangeAsync("125");
 
         var pick = state.CriteriaFor("body").Included.Should().ContainSingle().Subject;
-        pick.IsTierRange.Should().BeTrue("the first filter converts the name pick");
+        pick.IsNamePick.Should().BeTrue("the exact name intent is kept");
+        pick.IsTierRange.Should().BeFalse("a name filter is not a tier-range representation");
+        pick.RangeModIds.Should().NotBeNullOrEmpty("range ids are attached for the min filter");
         pick.MinValue.Should().Be(125);
         pick.MaxValue.Should().BeNull();
+        cut.Find(".bd-row.inc .bd-frag").TextContent.Should().Contain("12[5-9]")
+            .And.NotContain("Virile");
 
         var query = engine.Combine(
             [("body (Body Armour)", "Body Armour",
                 (IEnumerable<WantedMod>)state.CriteriaFor("body").Included, false)],
             [], allowOverflow: true).Query;
-        ItemMatcher.Match(query,
-            ["Item Class: Body Armours", "+125(120-139) to maximum Life"]).Match
-            .Should().BeTrue();
-        ItemMatcher.Match(query,
-            ["Item Class: Body Armours", "+124(120-139) to maximum Life"]).Match
-            .Should().BeFalse();
+        var high = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+125(120-139) to maximum Life",
+        };
+        var low = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+120(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(query, high).Match.Should().BeTrue();
+        ItemMatcher.Match(query, low).Match.Should().BeFalse();
+
+        await cut.Find($"#min-body-{tier.Anchor.Id}-n-Virile").ChangeAsync("");
+        var cleared = state.CriteriaFor("body").Included.Should().ContainSingle().Subject;
+        cleared.MinValue.Should().BeNull();
+        cleared.IsNamePick.Should().BeTrue("clearing min restores the exact name representation");
+        cleared.RangeModIds.Should().NotBeNullOrEmpty();
+        cut.Find(".bd-row.inc .bd-frag").TextContent.Should().Contain("Virile");
+
+        var clearedQuery = engine.Combine(
+            [("body (Body Armour)", "Body Armour",
+                (IEnumerable<WantedMod>)state.CriteriaFor("body").Included, false)],
+            [], allowOverflow: true).Query;
+        ItemMatcher.Match(clearedQuery, high).Match.Should().BeTrue();
+        var highRoll = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+130(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(clearedQuery, highRoll).Match.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AllGearUnionTierNamePick_CarriesRangeMetadataAndRoundTripsMin()
+    {
+        var engine = new EngineService();
+        var family = ModFamilies.Group(engine.PlayableMods(), union: true)
+            .First(f => f.DisplayText == "+ to maximum Life");
+        family.IsUnion.Should().BeTrue();
+        var tier = family.Tiers.Single(t => t.Name == "Virile");
+        var pick = engine.TierNamePick(family, tier);
+
+        pick.IsNamePick.Should().BeTrue();
+        pick.Names.Should().Equal(["Virile"]);
+        pick.RangeModIds.Should().NotBeNullOrEmpty();
+
+        var state = new WorkbenchState();
+        state.AddInclude(null, pick);
+        state.SetRange(null, pick, 125, null).Should().BeTrue();
+        var withMin = state.CriteriaFor(null).Included.Should().ContainSingle().Subject;
+        var query = engine.CompilePicks([withMin], [], matchAll: false, itemClass: null).Query;
+        var high = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+125(120-139) to maximum Life",
+        };
+        var low = new[]
+        {
+            "Item Class: Body Armours",
+            "{ Prefix Modifier \"Virile\" (Tier: 8) — Life }",
+            "+120(120-139) to maximum Life",
+        };
+        ItemMatcher.Match(query, high).Match.Should().BeTrue();
+        ItemMatcher.Match(query, low).Match.Should().BeFalse();
+
+        state.SetRange(null, withMin, null, null).Should().BeTrue();
+        var cleared = state.CriteriaFor(null).Included.Should().ContainSingle().Subject;
+        cleared.IsNamePick.Should().BeTrue("clearing min keeps the exact name intent");
+        cleared.MinValue.Should().BeNull();
+        var clearedQuery = engine.CompilePicks([cleared], [], matchAll: false, itemClass: null).Query;
+        ItemMatcher.Match(clearedQuery, low).Match.Should().BeTrue();
     }
 
     [Fact]
@@ -567,7 +653,7 @@ public class PickerPolishTests
         engine.CanApplyMin(minPick, null)
             .Should().BeTrue("the precomputed desecrated range carries a thresholdable value");
         engine.CanApplyMin(families.First(f => f.Key == "MovementVelocity").Pick(), null)
-            .Should().BeFalse("its precomputed fragment already covers every roll");
+            .Should().BeTrue("a minimum narrows the multi-value movement-speed family");
     }
 
     [Fact]
@@ -686,4 +772,31 @@ public class PickerPolishTests
         status.NextElementSibling!.Id.Should().Be($"pick-inc-{family.Anchor.Id}",
             "the status group sits immediately before the actions");
     }
+    [Fact]
+    public void PickBreakdown_OptimizedRowFragment_MatchesTheFinalQuery()
+    {
+        using var ctx = Context();
+        var engine = ctx.Services.GetRequiredService<EngineService>();
+        var family = ModFamilies.Group(engine.PlayableMods(), union: true)
+            .First(f => f.IsUnion && f.Tiers.Any(t => t.Name == "Sprinter's"));
+        var tier = family.Tiers.Single(t => t.Name == "Sprinter's");
+        var storedRange = engine.TierRangePick(family, tier, up: false)!;
+        storedRange.IsTierRange.Should().BeTrue("the stored legacy pick is a numeric range");
+        var state = new WorkbenchState();
+        state.AddInclude(null, storedRange);
+        var optimized = engine.CompilePicksOptimized(
+            state.Global.Included, [], false, itemClass: null);
+        optimized.Result.Query.Should().Be("\"Sprinter's\"");
+        var model = new SearchModel(engine, state);
+        model.Update(optimized.Result, null);
+
+        var cut = ctx.Render<PickBreakdown>(p => p
+            .Add(x => x.Model, model)
+            .Add(x => x.State, state));
+
+        var displayed = cut.Find(".bd-row.inc .bd-frag").TextContent;
+        displayed.Should().Contain("Sprinter's");
+        displayed.Should().NotContain("15");
+    }
+
 }

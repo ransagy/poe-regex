@@ -129,7 +129,7 @@ public class WebDataServiceTests
         second.Query.Should().Be(first.Query);
         // Byte parity with `poe-regex generate --class Ring
         // --min IncreasedLife6:80 --exclude reflect`.
-        first.Query.Should().Be("\": Ri\" \"\\+([89]\\d|1[01]\\d|1[23]\\d).*fe$\" \"!reflect\"");
+        first.Query.Should().Be("\": Ri\" \"\\+([89]\\d|1[0-3]\\d).*fe$\" \"!reflect\"");
         first.Limit.Should().Be(250);
         first.Diagnostics.Should().BeEmpty();
     }

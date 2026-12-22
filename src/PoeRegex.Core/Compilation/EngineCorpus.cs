@@ -512,6 +512,15 @@ public sealed class EngineCorpus
         if (!_fragments.TierRangePlans.TryGetValue(
                 TierRangePlan.Key(pattern, itemClass), out var plan))
             return false;
+        // A precomputed plan stores compact values only for some unions on
+        // large tier families. If a multi-tier non-point union has no stored
+        // value, let the runtime planner prove and compact it instead of
+        // returning a longer joined form.
+        if (intervals.Count > 1 &&
+            intervals.Any(interval => Math.Abs(interval.Lo - interval.Hi) > 1e-9) &&
+            (plan.UnionValues is null ||
+             !plan.UnionValues.ContainsKey(TierRangePlan.UnionKey(intervals))))
+            return false;
         fragment = TierRangePlan.Compose(plan, intervals);
         return fragment is not null;
     }

@@ -29,7 +29,8 @@ public sealed record StatConstraint(
     IReadOnlyList<string> Names,
     bool IsFullFamily,
     bool FamilyHasMultipleValues,
-    bool PreferRange)
+    bool PreferRange,
+    bool Impossible = false)
 {
     public double Min => Intervals.Count == 0 ? 0 : Intervals.Min(i => i.Lo);
     public double Max => Intervals.Count == 0 ? 0 : Intervals.Max(i => i.Hi);
@@ -122,6 +123,8 @@ public static class ConstraintCanonicalizer
                 foreach (var line in member.StatLines)
                 {
                     if (!patterns.Contains(line.Pattern, StringComparer.Ordinal)) continue;
+                    if (line.MinValue != 0 || line.MaxValue != 0)
+                        builder.SawNumericLine = true;
                     var lo = requirement.MinValue is { } min
                         ? Math.Max(line.MinValue, min)
                         : line.MinValue;
@@ -153,7 +156,8 @@ public static class ConstraintCanonicalizer
                 builder.Names.OrderBy(name => name, StringComparer.Ordinal).ToList(),
                 fullFamily,
                 familyValues.Count > 1,
-                builder.PreferRange));
+                builder.PreferRange,
+                builder.PreferRange && intervals.Count == 0 && builder.SawNumericLine));
         }
         return result;
     }
@@ -255,5 +259,6 @@ public static class ConstraintCanonicalizer
         public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
         public bool FullFamily { get; set; }
         public bool PreferRange { get; set; }
+        public bool SawNumericLine { get; set; }
     }
 }

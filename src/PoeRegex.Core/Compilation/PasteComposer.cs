@@ -878,7 +878,14 @@ public sealed class PasteComposer
     private string? FragmentFor(ModifierRequirement req, string? itemClass, List<CompilerDiagnostic> diagnostics)
     {
         if (req.IsRegex) return req.Value;
-        var planned = _compaction.PlanMany([req], itemClass).FirstOrDefault();
+        var plan = _compaction.PlanManyChecked([req], itemClass);
+        if (plan.Failed)
+        {
+            diagnostics.Add(new CompilerDiagnostic(DiagnosticLevel.Error, "unplannable-pick",
+                $"Modifier '{req.Value}' cannot be represented safely within the requested range."));
+            return null;
+        }
+        var planned = plan.Fragments.FirstOrDefault();
         if (planned is not null) return planned;
         if (_corpus.FindMod(req.Value) is not null) return null;
         var diag = _corpus.Syntax.ValidateFragment(req.Value);

@@ -57,6 +57,10 @@
         <span class="legend-better"><b>≥</b> Better</span>
         <span class="legend-covered"><b>covered</b> by an existing pick</span>
     </div>
+    @if (_actionNote is not null)
+    {
+        <div class="more" id="picker-action-note" role="status">@_actionNote</div>
+    }
     @if (_families.Count == 0)
     {
         <div class="more">@(_search.Trim().Length == 0
@@ -90,10 +94,24 @@
                                 var familyClaimTouches = familyClaim is not null &&
                                     FamilyPicked(fam, [familyClaim]);
                                 var includedIndices = IncludedTierIndices(fam, crit.Included);
+                                var visibleIncludedIndices = includedIndices;
+                                if (includedIndices.Count > 0)
+                                {
+                                    visibleIncludedIndices = new HashSet<int>();
+                                    for (var index = 0; index < fam.Tiers.Count; index++)
+                                    {
+                                        if (!includedIndices.Contains(index)) continue;
+                                        var tierForFilter = fam.Tiers[index];
+                                        if (crit.Included.Any(p =>
+                                                TierIncluded(tierForFilter, p) &&
+                                                TierAllowsValueFilter(tierForFilter, p)))
+                                            visibleIncludedIndices.Add(index);
+                                    }
+                                }
                                 var excludedIndices = ExcludedTierIndices(fam, crit.Excluded);
                                 var familyPickActive = FamilyPicks(fam, crit.Included).Count > 0;
                                 var allTiersIncluded = fam.Tiers.Count > 0 &&
-                                    includedIndices.Count == fam.Tiers.Count;
+                                    visibleIncludedIndices.Count == fam.Tiers.Count;
                                 var hasTierExclusions = excludedIndices.Count > 0;
                                 var familyClaimed = familyPickActive && !hasTierExclusions;
                                 var familySwitch = allTiersIncluded &&
@@ -115,10 +133,11 @@
                                     FamilyExclusionTerms(fam, crit.Excluded).Count > 0;
                                 var excludedCovered = excludedFamily && !excludedHere;
                                 var pickedTiers = fam.Tiers.Count(t =>
-                                    crit.Included.Any(m => TierPicked(t, m)));
+                                    crit.Included.Any(m =>
+                                        TierPicked(t, m) && TierAllowsValueFilter(t, m)));
                                 var excludedTiers = fam.Tiers.Count(t =>
                                     TierExcluded(fam, t, crit.Excluded));
-                                var expanded = _expanded.Contains(fam.Key) || _autoExpanded.Contains(fam.Key);
+                                var expanded = IsExpanded(fam.Key);
                                 // Soul Cores and Abyssal Eyes are one-row augments: a
                                 // caret/"1 tier" control adds noise and no information.
                                 var singleTierAugment = fam.IsAugmentLike && fam.Tiers.Count == 1;
@@ -213,11 +232,14 @@
                                                 var upNames = fam.NamesFrom(tier);
                                                 var tierIndex = TierIndex(fam, tier);
                                                 var includedTier = tierIndex >= 0 &&
-                                                    includedIndices.Contains(tierIndex);
+                                                    visibleIncludedIndices.Contains(tierIndex);
                                                 var coveringTier = UpCoveringTier(fam, tier, crit.Included);
-                                                var coveredByUp = coveringTier is not null;
+                                                var coveredByUp = coveringTier is not null &&
+                                                    TierUpPicks(fam, coveringTier, crit.Included)
+                                                        .Any(p => TierAllowsValueFilter(tier, p));
                                                 var rangePick = crit.Included.FirstOrDefault(p =>
-                                                    p.IsTierRange && TierPicked(tier, p));
+                                                    p.IsTierRange && TierPicked(tier, p) &&
+                                                    TierAllowsValueFilter(tier, p));
                                                 var rangeTier = rangePick is not null && !coveredByUp;
                                                 var rangeAnchor = rangeTier &&
                                                     string.Equals(rangePick!.ModId, tier.Anchor.Id,
@@ -403,6 +425,7 @@
     private IReadOnlyList<ModFamily> _suffixes = [];
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly HashSet<string> _autoExpanded = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private bool _bulkVisible;
     private bool _bulkOverflow;
     private bool _bulkTooMany;
@@ -411,6 +434,109 @@
     private int _bulkLimit;
     private string _placeholder = "Search mods…";
     private bool _showAll;
+    private string? _actionNote;
+    private bool _inScopeEdit;
+    private bool? _batchMatchAll;
+    private bool _batchBlocked;
+
+    private bool MatchAllMode(SlotCriteria crit) => _batchMatchAll ?? crit.MatchAll;
+
+    private void RunScopeEdit(Action mutation)
+    {
+        if (_inScopeEdit)
+        {
+            mutation();
+            return;
+        }
+        var crit = ScopeCriteria();
+        var beforeIncluded = crit.Included.ToList();
+        var beforeExcluded = crit.Excluded.ToList();
+        var wasMatchAll = crit.MatchAll;
+        _actionNote = null;
+        _batchBlocked = false;
+        _inScopeEdit = true;
+        _batchMatchAll = wasMatchAll;
+        try
+        {
+            State.WithSuppressedNotifications(() =>
+            {
+                mutation();
+                if (wasMatchAll && crit.Included.Count >= 2)
+                    crit.MatchAll = true;
+                var feasible = !wasMatchAll || crit.Included.Count <= 1 ||
+                               Engine.IsAllOfFeasible(crit.Included, ScopeClassId);
+                var committed = !_batchBlocked && feasible;
+                if (!committed)
+                {
+                    // A compound edit that leaves an impossible All-of
+                    // selection must not partially remove or replace the
+                    // user's picks.
+                    crit.Included.Clear();
+                    crit.Included.AddRange(beforeIncluded);
+                    crit.Excluded.Clear();
+                    crit.Excluded.AddRange(beforeExcluded);
+                    crit.MatchAll = wasMatchAll && beforeIncluded.Count >= 2;
+                    _actionNote = "All of can't combine picks that cannot occur together on one item.";
+                }
+                _inScopeEdit = false;
+                _batchMatchAll = null;
+                _batchBlocked = false;
+                return committed;
+            });
+        }
+        finally
+        {
+            _inScopeEdit = false;
+            _batchMatchAll = null;
+            _batchBlocked = false;
+        }
+    }
+
+    private bool AddIncludeChecked(WantedMod pick)
+    {
+        var crit = ScopeCriteria();
+        if (MatchAllMode(crit) &&
+            !Engine.IsAllOfFeasible([.. crit.Included, pick], ScopeClassId))
+        {
+            _actionNote = "All of can't combine picks that cannot occur together on one item.";
+            if (_inScopeEdit) _batchBlocked = true;
+            return false;
+        }
+        if (!(_inScopeEdit && _batchBlocked)) _actionNote = null;
+        State.AddInclude(Scope, pick);
+        return true;
+    }
+
+    private int AddIncludesChecked(IReadOnlyList<WantedMod> picks)
+    {
+        var crit = ScopeCriteria();
+        var matchAll = MatchAllMode(crit);
+        var accepted = new List<WantedMod>();
+        var blocked = false;
+        foreach (var pick in picks)
+        {
+            if (crit.Included.Any(existing => existing.SamePick(pick)) ||
+                accepted.Any(existing => existing.SamePick(pick)))
+                continue;
+            if (matchAll)
+            {
+                var candidate = new List<WantedMod>(crit.Included);
+                candidate.AddRange(accepted);
+                candidate.Add(pick);
+                if (!Engine.IsAllOfFeasible(candidate, ScopeClassId))
+                {
+                    blocked = true;
+                    continue;
+                }
+            }
+            accepted.Add(pick);
+        }
+        if (blocked && _inScopeEdit) _batchBlocked = true;
+        _actionNote = blocked
+            ? "Some picks were skipped because All of cannot combine them on one item."
+            : null;
+        return accepted.Count == 0 ? 0 : State.AddIncludes(Scope, accepted);
+    }
 
     private int CommonCount => _allFamilies.Count(f => ModFamilies.IsCommon(f, ScopeClassId));
 
@@ -660,9 +786,25 @@
             : $"{what}, {_bulkLength} of {_bulkLimit} characters";
     }
 
+    private bool IsExpanded(string key) =>
+        _expanded.Contains(key) ||
+        (_autoExpanded.Contains(key) && !_collapsed.Contains(key));
+
     private void Toggle(string key)
     {
-        if (!_expanded.Add(key)) _expanded.Remove(key);
+        if (IsExpanded(key))
+        {
+            _expanded.Remove(key);
+            _autoExpanded.Remove(key);
+            _collapsed.Add(key);
+        }
+        else
+        {
+            _collapsed.Remove(key);
+            _expanded.Add(key);
+        }
+        _allowRender = true;
+        _skipRender = false;
     }
 
     /// <summary>
@@ -773,6 +915,21 @@
                 return index;
         }
         return -1;
+    }
+
+    private static bool TierAllowsValueFilter(ModTier tier, WantedMod pick)
+    {
+        if (pick.MinValue is null && pick.MaxValue is null) return true;
+        foreach (var member in tier.Members)
+        foreach (var line in member.StatLines)
+        {
+            if (line.MaxValue < line.MinValue) continue;
+            if (line.MinValue == 0 && line.MaxValue == 0) continue;
+            var lo = pick.MinValue is { } min ? Math.Max(line.MinValue, min) : line.MinValue;
+            var hi = pick.MaxValue is { } max ? Math.Min(line.MaxValue, max) : line.MaxValue;
+            if (hi >= lo - 1e-9) return true;
+        }
+        return false;
     }
 
     private static bool TierIncluded(ModTier tier, WantedMod pick)
@@ -928,7 +1085,7 @@
             State.RemoveInclude(Scope, pick);
             var remaining = covered.Where(index => !remove.Contains(index)).ToList();
             foreach (var run in GroupRuns(remaining))
-                State.AddInclude(Scope, BuildPickForRun(fam, run, pick));
+                AddIncludeChecked(BuildPickForRun(fam, run, pick));
         }
     }
 
@@ -961,7 +1118,7 @@
                 MinValue = filters[0].Min,
                 MaxValue = filters[0].Max,
             };
-        State.AddInclude(Scope, upPick);
+        AddIncludeChecked(upPick);
     }
 
     /// <summary>Whole-family picks, matched by family identity rather than exact equality.</summary>
@@ -1061,6 +1218,11 @@
     {
         if (pick.IsTierRange)
             return fam.Tiers.FirstOrDefault(t => t.Anchor.Id == pick.ModId);
+        var byId = fam.Tiers.FirstOrDefault(t =>
+            t.Anchor.Id == pick.ModId || t.MemberIds.Contains(pick.ModId));
+        if (byId is not null && byId.Name.Length > 0 &&
+            pick.Names!.Contains(byId.Name, StringComparer.Ordinal))
+            return byId;
         return fam.Tiers.FirstOrDefault(t =>
             t.Name.Length > 0 && pick.Names!.Contains(t.Name, StringComparer.Ordinal));
     }
@@ -1114,11 +1276,8 @@
         Engine.BestTierPick(fam, tier, up: false, ScopeClassId) ?? FallbackTierPick(fam, tier);
 
     /// <summary>The pre-range representation; cheap enough for render-time claim checks.</summary>
-    private static WantedMod FallbackTierPick(ModFamily fam, ModTier tier) =>
-        fam.IsDesecrated || fam.IsImplicit || fam.IsCorrupted ||
-        fam.IsAugmentLike || tier.Name.Length == 0
-            ? new WantedMod(tier.Anchor.Id)
-            : new WantedMod(tier.Anchor.Id, [tier.Name]);
+    private WantedMod FallbackTierPick(ModFamily fam, ModTier tier) =>
+        Engine.TierNamePick(fam, tier);
 
     private bool CanCollapse(ModFamily fam)
     {
@@ -1376,21 +1535,36 @@
 
         if (familyPickActive && !hasExclusions)
         {
-            RemoveFamilyIncludes(fam, crit);
-            RemoveFamilyTierExclusions(fam);
-            RemoveClaimIncludes(Engine, crit, key);
+            RunScopeEdit(() =>
+            {
+                RemoveFamilyIncludes(fam, crit);
+                RemoveFamilyTierExclusions(fam);
+                RemoveClaimIncludes(Engine, crit, key);
+            });
             Refresh();
             return;
         }
 
         // Select all: this is the explicit family conversion, so partial
         // picks, equivalent claims, and tier exclusions are replaced by the
-        // family pick.
-        RemoveClaimIncludes(Engine, crit, key);
-        RemoveFamilyIncludes(fam, crit);
-        RemoveFamilyTierExclusions(fam);
-        RemoveClaimExcludes(Engine, crit, Engine.ExcludeClaimKey(fam.Anchor.Id, ScopeClassId));
-        State.AddInclude(Scope, fam.Pick());
+        // family pick. With no picks selected there is nothing to roll back.
+        void SelectFamily()
+        {
+            RemoveClaimIncludes(Engine, crit, key);
+            RemoveFamilyIncludes(fam, crit);
+            RemoveFamilyTierExclusions(fam);
+            RemoveClaimExcludes(Engine, crit, Engine.ExcludeClaimKey(fam.Anchor.Id, ScopeClassId));
+            AddIncludeChecked(fam.Pick());
+        }
+        if (crit.Included.Count == 0)
+        {
+            _actionNote = null;
+            State.WithSuppressedNotifications(SelectFamily);
+        }
+        else
+        {
+            RunScopeEdit(SelectFamily);
+        }
         Refresh();
     }
 
@@ -1460,9 +1634,12 @@
                 .ToList();
             if (foreign.Count > 0)
             {
-                foreach (var claim in foreign) State.RemoveInclude(Scope, claim);
-                RemoveTierExclusions(fam, tier);
-                AddExactTierPick(fam, pick);
+                RunScopeEdit(() =>
+                {
+                    foreach (var claim in foreign) State.RemoveInclude(Scope, claim);
+                    RemoveTierExclusions(fam, tier);
+                    AddExactTierPick(fam, pick);
+                });
                 Refresh();
                 return;
             }
@@ -1470,8 +1647,11 @@
 
         if (excluded.Count > 0)
         {
-            RemoveTierExclusions(fam, tier);
-            if (!included) AddExactTierPick(fam, pick);
+            RunScopeEdit(() =>
+            {
+                RemoveTierExclusions(fam, tier);
+                if (!included) AddExactTierPick(fam, pick);
+            });
             Refresh();
             return;
         }
@@ -1480,7 +1660,7 @@
         {
             var index = TierIndex(fam, tier);
             if (index < 0) return;
-            State.WithSuppressedNotifications(() =>
+            RunScopeEdit(() =>
             {
                 RemoveIndicesFromIncludes(fam, new HashSet<int> { index }, crit);
                 MergeExactTierRanges(fam);
@@ -1500,8 +1680,22 @@
     /// </summary>
     private void AddExactTierPick(ModFamily fam, WantedMod pick)
     {
-        State.AddInclude(Scope, pick);
-        MergeExactTierRanges(fam);
+        // An empty scope cannot lose a pick or All-of mode; keep the shorter
+        // direct mutation path there.
+        if (ScopeCriteria().Included.Count == 0)
+        {
+            State.WithSuppressedNotifications(() =>
+            {
+                AddIncludeChecked(pick);
+                MergeExactTierRanges(fam);
+            });
+            return;
+        }
+        RunScopeEdit(() =>
+        {
+            AddIncludeChecked(pick);
+            MergeExactTierRanges(fam);
+        });
     }
 
     private void MergeExactTierRanges(ModFamily fam)
@@ -1570,7 +1764,7 @@
                     .DistinctBy(t => t.Anchor.Id, StringComparer.Ordinal)
                     .OrderBy(t => tierIndex[t.Anchor.Id])
                     .ToList();
-                State.AddInclude(Scope, BuildRangePickForTiers(fam, tiers));
+                AddIncludeChecked(BuildRangePickForTiers(fam, tiers));
             }
         });
     }
@@ -1607,9 +1801,12 @@
                     .ToList();
                 if (foreign.Count > 0)
                 {
-                    foreach (var claim in foreign) State.RemoveInclude(Scope, claim);
-                    RemoveTierExclusions(fam, tier);
-                    State.AddInclude(Scope, upPick);
+                    RunScopeEdit(() =>
+                    {
+                        foreach (var claim in foreign) State.RemoveInclude(Scope, claim);
+                        RemoveTierExclusions(fam, tier);
+                        AddIncludeChecked(upPick);
+                    });
                     Refresh();
                     return;
                 }
@@ -1634,7 +1831,10 @@
         if (SuffixEffective(fam, index, included, excluded))
             return; // family/range already covers the suffix
 
-        State.WithSuppressedNotifications(() => SetSuffix(fam, index, crit));
+        if (crit.Included.Count == 0)
+            State.WithSuppressedNotifications(() => SetSuffix(fam, index, crit));
+        else
+            RunScopeEdit(() => SetSuffix(fam, index, crit));
         Refresh();
     }
 
@@ -1656,7 +1856,7 @@
             (filters[0].Min is not null || filters[0].Max is not null))
             newUp = newUp with { MinValue = filters[0].Min, MaxValue = filters[0].Max };
 
-        State.WithSuppressedNotifications(() =>
+        RunScopeEdit(() =>
         {
             foreach (var pick in coverings) State.RemoveInclude(Scope, pick);
             foreach (var subsumed in UpPicksAtOrAbove(fam, index, crit.Included))
@@ -1666,7 +1866,7 @@
             }
             foreach (var suffixTier in suffixTiers)
                 RemoveTierExclusions(fam, suffixTier);
-            State.AddInclude(Scope, newUp);
+            AddIncludeChecked(newUp);
         });
     }
 
@@ -1736,14 +1936,14 @@
             Refresh();
             return;
         }
-        State.WithSuppressedNotifications(() =>
+        RunScopeEdit(() =>
         {
             foreach (var existing in crit.Included
                          .Where(p => additions.Any(f =>
                              PickTouchesFamily(f, p, f.MemberIds)))
                          .ToList())
                 State.RemoveInclude(Scope, existing);
-            State.AddIncludes(Scope, additions.Select(f => f.Pick()).ToList());
+            AddIncludesChecked(additions.Select(f => f.Pick()).ToList());
         });
         Refresh();
     }

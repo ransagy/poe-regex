@@ -95,8 +95,76 @@ outer loop. It runs at data-build time, never in the browser.
   Discrete tiers and gaps stay separate; only overlapping spans merge.
 - `CompactionEngine.PlanMany`/`PlanConstraint` is the single representation
   planner: full-family table fragment, proven range, or single-value form.
-  Exact/up/family selections of the same tiers produce the same query,
-  independent of selection order.
+  Exact/up/family selections of the same tier coverage compile to equivalent
+  queries independent of selection order; overlapping exact/up tiers may use
+  affix names or name sets instead of a range.
+- Tier representation: an exact tier compiles as its affix name when its
+  roll span overlaps another tier in the same family/scope; otherwise it
+  keeps the shorter exact range or affix-name form. An “or better” tier uses
+  the exact set of its own and better affix names when a numeric range would
+  also match a worse tier; otherwise it keeps the shorter range/name form.
+  `SavedPickMigration` converts legacy default exact/up tier ranges to this
+  current form on every restore path, in class and All-gear union scopes;
+  user min/max filters and custom ranges are left untouched, and the
+  migration is idempotent.
+- `EngineService.CompilePicksOptimized` selects the shortest valid
+  representation per scope for every picker shape: single exact/up tiers,
+  disjoint tiers, family picks, min/max filters, Any/All, combined slots,
+  All-gear/global and per-slot scopes, and restored picks. Candidates must
+  be proven safe and strictly shorter:
+  - exact/up picks resolve name, name-set and exact range alternatives in
+    both class and All-gear union scopes; overlapping spans keep names. Name
+    picks carry their tier range ids as filter metadata without becoming tier
+    range representations, so labels, chips, and picker rows stay exact;
+  - an exact name plus min/max normalizes the requested bounds against the
+    pick's natural span (natural/no-op bounds render empty, out-of-span bounds
+    clear from state/input/label); it collapses to a numeric-only range only
+    when the clamped spans cannot belong to another same-pattern catalog mod,
+    and a filter covering every roll of the selected tiers is dropped;
+  - any-of picks of one family may collapse to one safe union range when no
+    unselected tier overlaps the selected spans;
+  - multi-placeholder ranges (`Adds # to # ...`) reuse a proven suffix of the
+    stat shape or class/global family fragment (`Adds \d\d.*p`,
+    `Adds [2-6]\d.*p.*e$`); every form is validated against the full
+    catalog/vendor proof and accepted only when strictly shorter;
+  - global ranges gain compact bounded forms derived from the proven global
+    family fragment (for example `^(15|[23][05]).*v.+eed$`), preserving any
+    leading anchor so the value must start the line; every form is validated
+    against the full catalog/vendor proof;
+  - All-of is legal only when same-family picks have a non-empty tier/value
+    intersection. The picker blocks incompatible additions or value edits,
+    the All-of switch blocks mode switches, compound picker edits roll back
+    atomically if they would leave an impossible selection; restore/import
+    preserves conflicts with a visible warning and backup path, and the
+    compiler and paste fail closed with diagnostics instead of emitting an
+    impossible query;
+  - a multi-pick Any-of cannot express name AND range; a uniquely clamped
+    range canonicalizes the stored pick to the range term, while a non-unique
+    compound pick is rejected with a diagnostic rather than dropping its
+    filter; restore/import keeps the conflicting pick with a review warning
+    and the compiler/paste fails closed;
+  - mixed same-family Any-of picks whose representations differ (for example
+    Fox-or-better names plus Falcon-or-better range) collapse to one canonical
+    tier union before compiling, so raw and optimized compiles never alternate
+    both forms; restore/import preserves conflicting picks with visible
+    review issues, keeps the original snapshot as a backup, and fails closed
+    until the user resolves them.
+  Picker chips and saved picks keep the stored intent; the final query may
+  use an equivalent shorter representation only when it wins by length.
+- `EngineService.Combine(... optimize: true)` optimizes the final combined
+  query across slots. It takes each slot’s top per-scope candidate sets and
+  keeps the shortest final composition (exact enumeration for small pastes,
+  an eight-prefix beam for large ones). The paste composer remains the
+  authority for class scoping, grouping, exclusions, and required name+range
+  groups.
+- `CrossSlotOracle` gates the combined optimizer. It builds synthetic items
+  from every slot’s catalog family (all tiers at high rolls, low rolls too
+  when a pick has a min/max filter, plain items, and all-pick items) and
+  requires the candidate query to give the same match verdict as the standard
+  composed query on every probe, using the loaded game’s syntax. A failing
+  candidate is skipped in favor of the next shorter one, then the standard
+  query. This is a targeted runtime oracle, not an exhaustive proof over
+  arbitrary game items.
 - `EngineService.PickIntervals` exposes the canonical discrete intervals
   for a UI pick. Labels and tier marks use it, so a non-consecutive set
   keeps its gaps instead of collapsing to min–max. Exact tier picks merge
@@ -119,8 +187,15 @@ outer loop. It runs at data-build time, never in the browser.
   `⊘ exclude`, `⇄ switch`/`replace`) on the row with the action. Add is mod,
   remove/change is ember, exclude is no. No badges, rings, or underlines.
   All-tier selections stay as the player built them; the
-  family row is the explicit conversion to the family pick. Natural bounds render as empty, and a family pick converts
-  to a range pick on the first min/max entry.
+  family row is the explicit conversion to the family pick. Natural bounds
+  render as empty; entering a min/max on a family pick keeps the family pick
+  and attaches the filter (one family selection, not N tier picks), and
+  picker tier marks/counts are filter-aware. Exact/up name picks keep their
+  affix label and row state even when they carry range metadata; their
+  optional filter is reflected in the row’s equivalent-range detail. All-of
+  is available only when picks have a legal common intersection; incompatible
+  adds, value edits, and mode switches are disabled or rolled back with a
+  reason, and the breakdown warns instead of rendering an impossible query.
 - `EngineService` caches whole `Compile` and `Combine` results by semantic
   key and shares one `CompactionEngine` across the compiler, service, and
   paste composer, so a re-render or a paste does not re-plan or re-prove
@@ -131,11 +206,19 @@ outer loop. It runs at data-build time, never in the browser.
   grouping the whole vendor corpus, and the pattern index is hand-built.
   Exact tier range fragments are precomputed into the shipped table
   (`RangeFragments`), and per-tier value/template plans (`TierRangePlans`)
-  compose any selected tier union, so the browser skips the first-use range
-  proof for tier picks and falls back to the runtime planner only for
-  missing/arbitrary intervals.
+  compose common selected tier unions, so the browser skips the first-use
+  range proof for tier picks; large-family non-suffix unions and
+  missing/arbitrary intervals fall back to the runtime planner. Precomputed
+  compact range fragments are used directly; the runtime compaction pass is
+  reserved for fragments that were not shipped. Multi-roll lines derive
+  first-roll spans from `RangeLine` so exact value classes and union values
+  cover every legal first roll.
   The picker's action refresh suppresses the parent-driven duplicate render,
-  and single-class anchor validation uses a literal fast path. These are
+  and single-class anchor validation uses a literal fast path. Compiler
+  representation caches (pick candidates, collapsed ranges, normalized
+  filters, tier exclusivity, All-of feasibility) resolve shortest picks
+  independently of exclusions/keywords, and paste candidate sets and
+  cross-slot oracle probes are cached per pick shape. These are
   representation-neutral performance changes, not alternate matching paths.
 - `PoeRegexCompiler(corpus)` composes a query from table lookups and
   threshold/range patterns. `PasteComposer(corpus)` composes multi-slot pastes.
@@ -178,15 +261,24 @@ outer loop. It runs at data-build time, never in the browser.
   maximum and proves it with the value-aware range oracle. `MaxValue` (with
   or without a floor) builds a bounded range; a floor alone keeps the
   shipped "this or higher" behavior without matching a longer line such as
-  "25% increased Movement Speed while Sprinting".
+  "25% increased Movement Speed while Sprinting". A name pick with a
+  min/max compiles as the affix name plus a separate range requirement (two
+  required groups). Single-pick and All-of scopes can express that AND; in a
+  multi-pick Any-of a uniquely clamped range canonicalizes to the range pick,
+  while a non-unique compound pick hides the numeric controls, shows an inline
+  warning, and is rejected by the validator/compiler. Requested bounds are
+  normalized to the pick's natural span so no-op/natural bounds render empty
+  and out-of-span bounds clear from state/input/label.
 - Tier ranges use one combined fragment: the first roll placeholder in the
   advanced display shape is replaced with the shortest safe value class, and
   the candidate is proven against the catalog by pattern and by every
   displayed roll in an allowed span, not only the representative high roll.
   The family text tail is anchored so a range endpoint inside
-  `roll(low-high)` cannot stand in for the roll. Tier picks in a multi-value
-  family are range-first for exact and up tiers; a single-value family keeps
-  the shorter affix-name form. Full-family coverage uses the table fragment,
+  `roll(low-high)` cannot stand in for the roll. Tier picks use one combined
+  family+range fragment when the exact/up span cannot match another tier;
+  overlapping exact tiers use the affix name and overlapping “or better”
+  tiers use the exact name set. A single-value family keeps the shorter
+  affix-name form. Full-family coverage uses the table fragment,
   so the first tier’s “or better” and the family pick are the same query.
   Inside one catalog span the plain pattern is also tried, so a narrow exact
   range can use literal separators (`Adds 1 to ...`) instead of a wildcard

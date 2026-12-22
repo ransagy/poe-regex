@@ -2,7 +2,7 @@
 
 _Status: normal-equipment MVP shipping with the current release. Current data
 is RePoE PoE1 3.30.0.6 (2026-12-11). See
-[`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). Last updated 2026-12-11._
+[`POE1-DATA-SOURCES.md`](POE1-DATA-SOURCES.md). Last updated 2026-12-22._
 
 This document sizes the introduction of Path of Exile 1 as a second game
 profile. It is an engineering scope, not a delivery promise; the estimates
@@ -211,7 +211,7 @@ work starts until these are signed off. The results above are now encoded in
   advanced-description captions, class lines, and every plain/advanced mod
   form (85,668 lines).
 - Exact data: `data/catalogs/poe1.fragments.json` — 1,584 scopes, 0
-  unresolved, plus 5,340 precomputed range fragments and 639 tier plans. The
+  unresolved, plus 5,350 precomputed range fragments and 783 tier plans. The
   web copies live under `web/wwwroot/data/poe1/` and load lazily.
 - Safety fixtures: `data/catalogs/poe1.safety-items.txt` — captured item text
   used as foreign lines by the proof, including the reported `Sockets: G`
