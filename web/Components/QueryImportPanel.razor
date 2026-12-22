@@ -348,7 +348,6 @@
         _result = null;
         _previewState = null;
         _previewModel = null;
-        StateHasChanged();
         // Let the busy state paint before a cold index build blocks the WASM thread.
         await Task.Delay(1);
         try

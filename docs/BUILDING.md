@@ -1,13 +1,13 @@
 # Building & releasing
 
-Everything builds with the standard .NET SDK (`.NET 10`). The CLI targets
-`net10.0`; tests run on the same TFM. `dotnet build PoeRegex.slnx` builds all
+Everything builds with the standard .NET SDK (`.NET 11`). The CLI targets
+`net11.0`; tests run on the same TFM. `dotnet build PoeRegex.slnx` builds all
 projects, `dotnet test PoeRegex.slnx` runs the engine unit tests plus the
 no-false-positive property tests over the shipped catalogs.
 
 ## Run from source (framework-dependent)
 
-No special setup is needed beyond the .NET 10 SDK:
+No special setup is needed beyond the .NET 11 SDK:
 
 ```sh
 dotnet run --project src/PoeRegex.Cli -- --help
@@ -71,7 +71,7 @@ no data fetch for development:
 dotnet run --project web/web.csproj
 ```
 
-For the Cloudflare Pages build, `./build.sh` installs the .NET 10 SDK into the
+For the Cloudflare Pages build, `./build.sh` installs the .NET 11 SDK into the
 gitignored `out/` directory, publishes the app, and stamps the commit into
 `build-info.json`. See [`DEPLOYING-WEB.md`](DEPLOYING-WEB.md) and
 [`../web/README.md`](../web/README.md).

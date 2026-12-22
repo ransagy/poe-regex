@@ -35,7 +35,7 @@ use.
 Third-Party Notices
 -------------------
 Application runtime:
-- .NET 10 / ASP.NET Core Blazor WebAssembly (https://dotnet.microsoft.com/) - MIT
+- .NET 11 / ASP.NET Core Blazor WebAssembly (https://dotnet.microsoft.com/) - MIT
 - System.Text.Json (https://github.com/dotnet/runtime) - MIT
 - TextCopy (https://github.com/CopyText/TextCopy) - MIT
 

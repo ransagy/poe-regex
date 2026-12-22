@@ -237,7 +237,7 @@ were deleted; the same cleanup removes previews when their PR closes.
 
 The Pages build image does not include .NET, so `build.sh`:
 
-1. downloads the .NET 10 SDK into `out/dotnet/` (gitignored),
+1. downloads the .NET 11 SDK into `out/dotnet/` (gitignored),
 2. runs `dotnet publish web/web.csproj -c Release -o out/web`,
 3. deletes pre-compressed `*.br`/`*.gz` siblings — Pages compresses at
    the edge and does not serve those variants correctly,
@@ -267,7 +267,7 @@ Reproduce the Cloudflare build locally with:
   roll out immediately; `no-cache` on `manifest.webmanifest`,
   `precache-manifest.json`, `build-info.json`, `css/*`, `js/*`, and
   `web.styles.css`; `immutable` caching for `_framework/*` (every file is
-  content-fingerprinted in .NET 10, and fingerprints change per build);
+  content-fingerprinted in .NET 11, and fingerprints change per build);
   `X-Robots-Tag: noindex` on the generated Pages hosts so internal preview
   URLs stay out of search engines (the app is link-only). A custom domain is
   not matched and stays indexable. Cloudflare can override the

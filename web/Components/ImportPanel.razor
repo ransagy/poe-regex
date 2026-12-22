@@ -294,7 +294,6 @@
         // Park the carousel on the first item that still needs attention.
         var first = _batch.FindIndex(r => !r.Added);
         if (first >= 0) SelectBatch(first);
-        StateHasChanged();
     }
 
     /// <summary>
