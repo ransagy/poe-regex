@@ -136,7 +136,6 @@
         if (_explain is not null) return;
 
         _explainLoading = true;
-        StateHasChanged();
         try
         {
             _explain = await Engine.ExplainAsync(_result.Query, ItemClass);

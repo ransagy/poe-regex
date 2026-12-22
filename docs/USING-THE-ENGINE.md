@@ -34,7 +34,7 @@ There are two ways to consume it:
 </ItemGroup>
 ```
 
-The library targets `net10.0`, has only BCL dependencies, and is
+The library targets `net11.0`, has only BCL dependencies, and is
 `IsAotCompatible`.
 
 ## 2. The pipeline

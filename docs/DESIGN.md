@@ -1,6 +1,6 @@
 # Poe Regex Compiler Engine — Design Specification
 
-**Target stack:** .NET 10 (LTS), pure-BCL core (WASM-safe), CLI-first.
+**Target stack:** .NET 11, pure-BCL core (WASM-safe), CLI-first.
 **License:** MIT (project); third-party components are all MIT or Apache-2.0
 (see `NOTICE`). Catalog data is a derived subset of GGG-owned game data
 extracted by RePoE — see `PROVENANCE.md`.

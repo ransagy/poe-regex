@@ -1,7 +1,7 @@
 #!/bin/sh
 # Cloudflare Pages build script for the Blazor WebAssembly app.
 #
-# The Pages build image ships no .NET, so this installs the .NET 10 SDK
+# The Pages build image ships no .NET, so this installs the .NET 11 SDK
 # locally, publishes web/web.csproj, and leaves the static site in
 # out/web/wwwroot. Everything this script produces lives under the
 # gitignored out/ directory, so it is safe to run locally as well.
@@ -15,7 +15,7 @@ mkdir -p out
 
 curl -fsSL https://dot.net/v1/dotnet-install.sh > out/dotnet-install.sh
 chmod +x out/dotnet-install.sh
-./out/dotnet-install.sh -c 10.0 -InstallDir ./out/dotnet
+./out/dotnet-install.sh -c 11.0 -InstallDir ./out/dotnet
 ./out/dotnet/dotnet --version
 
 # Pre-compressed .br/.gz siblings are not served correctly by Cloudflare

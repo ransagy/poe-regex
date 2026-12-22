@@ -25,7 +25,7 @@ Data/asset provenance: [`docs/PROVENANCE.md`](../docs/PROVENANCE.md).
 
 ## Prerequisites
 
-- .NET 10 SDK (same as the repo root).
+- .NET 11 SDK (same as the repo root).
 - A headless Chromium/Firefox only for the scripted browser checks below.
 
 ## Run
@@ -51,7 +51,7 @@ on first use (~5 ms warm, ~165 ms cold in the interpreter build).
 # static site in out/web/wwwroot
 ```
 
-`build.sh` installs the .NET 10 SDK into `out/` (gitignored) for the
+`build.sh` installs the .NET 11 SDK into `out/` (gitignored) for the
 Cloudflare Pages image, publishes the app, and stamps the commit into
 `build-info.json`. See [`docs/DEPLOYING-WEB.md`](../docs/DEPLOYING-WEB.md).
 
