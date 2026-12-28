@@ -27,7 +27,12 @@ public sealed class PoeRegexCompiler
         var diagnostics = new List<CompilerDiagnostic>();
         var blocks = new List<string>();
         var alsoQuality = spec.AlsoMatchQuality;
-        var hasPositive = false;
+        // All gear Quality is global: it is ORed into the class scope,
+        // criterion and external blocks so any quality item matches. A
+        // per-slot query keeps its plain class anchor and only makes the
+        // slot's own criteria accept Quality inside that class.
+        var globalQuality = alsoQuality && spec.ItemClass is null;
+        var qualityApplied = false;
 
         // Class scope first for the classless All gear view. The same
         // ClassAlternation optimizer used by per-slot anchors builds the
@@ -37,8 +42,9 @@ public sealed class PoeRegexCompiler
         // items outside the selected classes still match.
         if (spec.ItemClass is null)
         {
-            if (AddClassScopeBlock(spec.ClassScope, blocks, diagnostics, alsoQuality))
-                hasPositive = true;
+            if (AddClassScopeBlock(spec.ClassScope, blocks, diagnostics, alsoQuality) &&
+                globalQuality)
+                qualityApplied = true;
         }
         else if (spec.ClassScope is { IsEmpty: false })
         {
@@ -51,7 +57,8 @@ public sealed class PoeRegexCompiler
         // class constraint up front. The anchor is an oracle-clean
         // `Item Class:` name prefix, kept as its own quoted block.
         // PasteComposer already emits its anchor first; this keeps the two
-        // composition paths visually consistent.
+        // composition paths visually consistent. Per-slot Quality stays
+        // inside the criterion blocks, so the anchor is never softened.
         if (spec.ItemClass is not null)
         {
             if (_corpus.FindItemClass(spec.ItemClass) is null)
@@ -61,10 +68,7 @@ public sealed class PoeRegexCompiler
             }
             else
             {
-                var anchor = ": " + _corpus.ClassNameAnchor(spec.ItemClass);
-                blocks.Add(_corpus.Syntax.Quote(
-                    alsoQuality ? ItemPropertyTerms.AddQualityAlternative(anchor) : anchor));
-                hasPositive = true;
+                blocks.Add(_corpus.Syntax.Quote(": " + _corpus.ClassNameAnchor(spec.ItemClass)));
             }
         }
 
@@ -80,7 +84,7 @@ public sealed class PoeRegexCompiler
             var inner = string.Join("|", terms);
             blocks.Add(_corpus.Syntax.Quote(
                 alsoQuality ? ItemPropertyTerms.AddQualityAlternative(inner) : inner));
-            hasPositive = true;
+            if (alsoQuality) qualityApplied = true;
         }
 
         foreach (var group in spec.RequiredGroups)
@@ -94,7 +98,7 @@ public sealed class PoeRegexCompiler
                 var inner = string.Join("|", terms);
                 blocks.Add(_corpus.Syntax.Quote(
                     alsoQuality ? ItemPropertyTerms.AddQualityAlternative(inner) : inner));
-                hasPositive = true;
+                if (alsoQuality) qualityApplied = true;
             }
         }
 
@@ -121,17 +125,20 @@ public sealed class PoeRegexCompiler
             blocks.Add(_corpus.Syntax.FormatExclusion(term));
         }
 
-        // Custom keywords.
+        // Custom keywords. Global All gear Quality also ORs into positive
+        // imported terms; a per-slot Quality flag leaves global AND terms
+        // untouched and emits its own property block when no pick block took
+        // the alternative.
         foreach (var kw in spec.Keywords)
         {
             var diag = _corpus.Syntax.ValidateFragment(kw);
             if (diag is not null) diagnostics.Add(diag);
             blocks.Add(_corpus.Syntax.Quote(
-                alsoQuality ? ItemPropertyTerms.AddQualityAlternative(kw) : kw));
-            hasPositive = true;
+                globalQuality ? ItemPropertyTerms.AddQualityAlternative(kw) : kw));
+            if (globalQuality) qualityApplied = true;
         }
 
-        if (alsoQuality && !hasPositive)
+        if (alsoQuality && !qualityApplied)
             blocks.Add(_corpus.Syntax.Quote(ItemPropertyTerms.Quality));
 
         var query = string.Join(" ", blocks);

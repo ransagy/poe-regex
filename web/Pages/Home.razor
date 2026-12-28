@@ -162,7 +162,6 @@
                     @if ((focus is "weapon" or "offhand") && State.ActiveVariantIndex(focus) < 0)
                     {
                         <p class="col-empty">Choose a class to see the mods it can roll.</p>
-                        <ItemPropertiesToggle State="State" />
                     }
                     else
                     {
@@ -172,7 +171,6 @@
                 else
                 {
                     <p class="col-empty">Choose a gear slot to see the mods it can roll.</p>
-                    <ItemPropertiesToggle State="State" />
                 }
             }
             else
@@ -632,7 +630,7 @@
                 var cardId = variant.Index == 0 ? variant.SlotId : $"{variant.SlotId}-{variant.Index}";
                 tasks.Add(CompileTask(cardId, title, crit.ClassId, crit));
             }
-            if (active.Count > 0 || State.AlsoMatchQuality)
+            if (active.Count > 0)
             {
                 // Over-budget pastes keep their value: the strip shows the full
                 // string with the k/N meter in its over state (allowOverflow
@@ -640,12 +638,12 @@
                 _paste = Engine.Combine(
                     active.Select(v =>
                         ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
-                         (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
+                         (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll,
+                         v.Criteria.AlsoMatchQuality)),
                     active.SelectMany(v => v.Criteria.Excluded)
                         .Concat(State.Global.Excluded).Distinct(StringComparer.Ordinal),
                     allowOverflow: true,
-                    externalIncludes: State.ExternalIncludes,
-                    alsoMatchQuality: State.AlsoMatchQuality);
+                    externalIncludes: State.ExternalIncludes);
             }
         }
         _tasks = tasks;
@@ -660,9 +658,8 @@
         var chipsPicked = State.Mode == "simple"
             ? State.Global.Included.Count > 0 || State.Global.Excluded.Count > 0 ||
               !State.Global.ClassScope.IsEmpty || State.ExternalIncludes.Count > 0 ||
-              State.AlsoMatchQuality
-            : State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0 ||
-              State.AlsoMatchQuality;
+              State.Global.AlsoMatchQuality
+            : State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0;
         _highlight = chipsPicked
             ? State.TestItems
                 .Where(item => queries.Any(q => ItemMatcher.Match(q, item.MatchLines(), Engine.Syntax).Match))
@@ -684,7 +681,7 @@
         // states render with the k/N meter instead of a placeholder.
         var result = Engine.CompilePicks(
             crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes,
-            classScope, State.AlsoMatchQuality);
+            classScope, crit.AlsoMatchQuality);
         return new TaskView(cardId, title, itemClass, result);
     }
 

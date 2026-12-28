@@ -61,7 +61,37 @@ public class QualityTests
     }
 
     [Fact]
-    public void Compiler_AddsQualityToEveryPositiveBlockAndKeepsExclusionsNegative()
+    public void Compiler_GlobalQuality_AddsQualityToAllPositiveBlocksAndKeepsExclusionsNegative()
+    {
+        var corpus = Corpus();
+        var compiler = new PoeRegexCompiler(corpus);
+        var result = compiler.Compile(new QuerySpecification
+        {
+            IncludedModifiers = [new ModifierRequirement("IncreasedLife1")],
+            RequiredGroups =
+            [
+                [new ModifierRequirement("Strength1")],
+                [new ModifierRequirement("Dexterity1")],
+            ],
+            ExcludedModifiers = [new ModifierRequirement("Strength2")],
+            Keywords = ["ilvl:60"],
+            AlsoMatchQuality = true,
+        });
+
+        var tokens = Explainer.Tokenize(result.Query, corpus.Syntax).ToList();
+        var positive = tokens.Where(t => !t.Excluded).ToList();
+        positive.Should().HaveCount(4);
+        positive.Should().OnlyContain(t =>
+            ItemPropertyTerms.HasQualityAlternative(t.Phrase));
+        tokens.Where(t => t.Excluded).Should().ContainSingle()
+            .Which.Phrase.Should().NotContain(ItemPropertyTerms.Quality);
+
+        result.Diagnostics.Should().NotContain(d => d.Code == "query-shape");
+        QueryShape.Validate(result.Query).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Compiler_PerSlotQuality_KeepsAnchorAndExternalTermsPlain()
     {
         var corpus = Corpus();
         var compiler = new PoeRegexCompiler(corpus);
@@ -74,26 +104,27 @@ public class QualityTests
                 [new ModifierRequirement("Strength1")],
                 [new ModifierRequirement("Dexterity1")],
             ],
-            ExcludedModifiers = [new ModifierRequirement("IncreasedLife1")],
+            ExcludedModifiers = [new ModifierRequirement("Strength2")],
             Keywords = ["ilvl:60"],
             AlsoMatchQuality = true,
         });
 
         var tokens = Explainer.Tokenize(result.Query, corpus.Syntax).ToList();
-        var positive = tokens.Where(t => !t.Excluded).ToList();
-        positive.Should().HaveCountGreaterThanOrEqualTo(5);
-        positive.Should().OnlyContain(t =>
-            ItemPropertyTerms.HasQualityAlternative(t.Phrase));
-        tokens.Where(t => t.Excluded).Should().OnlyContain(t =>
-            !ItemPropertyTerms.HasQualityAlternative(t.Phrase) &&
-            !t.Phrase.Contains(ItemPropertyTerms.Quality, StringComparison.Ordinal));
-
-        result.Diagnostics.Should().NotContain(d => d.Code == "query-shape");
+        var anchor = tokens[0].Phrase;
+        anchor.Should().StartWith(": ");
+        ItemPropertyTerms.HasQualityAlternative(anchor).Should().BeFalse();
+        var keyword = tokens.Single(t => t.Phrase.Contains("ilvl:60", StringComparison.Ordinal));
+        ItemPropertyTerms.HasQualityAlternative(keyword.Phrase).Should().BeFalse();
+        var qualityBlocks = tokens.Where(t =>
+            !t.Excluded && ItemPropertyTerms.HasQualityAlternative(t.Phrase)).ToList();
+        qualityBlocks.Should().HaveCount(3, "one included block plus two all-of groups");
+        tokens.Where(t => t.Excluded).Should().ContainSingle()
+            .Which.Phrase.Should().NotContain(ItemPropertyTerms.Quality);
         QueryShape.Validate(result.Query).Should().BeEmpty();
     }
 
     [Fact]
-    public void Compiler_QualityOnly_EmitsTheStandalonePropertyBlock()
+    public void Compiler_GlobalQualityOnly_EmitsTheStandalonePropertyBlock()
     {
         var corpus = Corpus();
         var result = new PoeRegexCompiler(corpus).Compile(new QuerySpecification
@@ -108,7 +139,27 @@ public class QualityTests
     }
 
     [Fact]
-    public void Compiler_ExclusionsOnlyWithQuality_KeepsExclusionsAndAddsQuality()
+    public void Compiler_PerSlotQualityOnly_KeepsClassAnchorAndAddsPropertyBlock()
+    {
+        var corpus = Corpus();
+        var result = new PoeRegexCompiler(corpus).Compile(new QuerySpecification
+        {
+            ItemClass = "Ring",
+            AlsoMatchQuality = true,
+        });
+
+        var tokens = Explainer.Tokenize(result.Query, corpus.Syntax).ToList();
+        tokens.Should().HaveCount(2);
+        tokens[0].Phrase.Should().StartWith(": ");
+        ItemPropertyTerms.HasQualityAlternative(tokens[0].Phrase).Should().BeFalse();
+        tokens[1].Should().Be(("lity:", false));
+        Matches(tokens[0].Phrase, "Item Class: Rings").Should().BeTrue();
+        Matches(tokens[0].Phrase, "Item Class: Helmets").Should().BeFalse();
+        QueryShape.Validate(result.Query).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Compiler_ExclusionsOnlyWithGlobalQuality_KeepsExclusionsAndAddsQuality()
     {
         var corpus = Corpus();
         var result = new PoeRegexCompiler(corpus).Compile(new QuerySpecification
@@ -121,6 +172,25 @@ public class QualityTests
         tokens.Should().HaveCount(2);
         tokens[0].Excluded.Should().BeTrue();
         tokens[1].Should().Be(("lity:", false));
+    }
+
+    [Fact]
+    public void Compiler_ExclusionsOnlyWithPerSlotQuality_KeepsAnchorExclusionsAndQuality()
+    {
+        var corpus = Corpus();
+        var result = new PoeRegexCompiler(corpus).Compile(new QuerySpecification
+        {
+            ItemClass = "Ring",
+            ExcludedModifiers = [new ModifierRequirement("Strength1")],
+            AlsoMatchQuality = true,
+        });
+
+        var tokens = Explainer.Tokenize(result.Query, corpus.Syntax).ToList();
+        tokens.Should().HaveCount(3);
+        tokens[0].Phrase.Should().StartWith(": ");
+        ItemPropertyTerms.HasQualityAlternative(tokens[0].Phrase).Should().BeFalse();
+        tokens[1].Excluded.Should().BeTrue();
+        tokens[2].Should().Be(("lity:", false));
     }
 
     [Fact]
@@ -167,37 +237,77 @@ public class QualityTests
     }
 
     [Fact]
-    public void PasteComposer_AddsQualityToAnchorGroupsKeywordsAndExclusions()
+    public void PasteComposer_QualityIsPerSlotAndNeverSoftensAnchorOrExternalTerms()
     {
         var corpus = Corpus();
         var result = new PasteComposer(corpus).Compose(
         [
-            new PasteSlotCriterion("Ring", [new ModifierRequirement("IncreasedLife6")], "ring"),
-            new PasteSlotCriterion("Amulet", [new ModifierRequirement("Strength1")], "amulet"),
+            new PasteSlotCriterion(
+                "Ring", [new ModifierRequirement("IncreasedLife6")], "ring",
+                AlsoMatchQuality: true),
+            new PasteSlotCriterion(
+                "Amulet", [new ModifierRequirement("Strength1")], "amulet"),
         ],
             [new ModifierRequirement("Dexterity1")],
-            keywords: ["Item Class: Rings"],
-            alsoMatchQuality: true);
+            keywords: ["Item Class: Rings"]);
 
-        result.Anchor.Should().Contain(ItemPropertyTerms.Quality);
+        result.Anchor.Should().NotContain(ItemPropertyTerms.Quality);
         result.Groups.Should().HaveCount(2);
-        result.Groups.Should().OnlyContain(g =>
-            ItemPropertyTerms.HasQualityAlternative(g.Token));
+        var ring = result.Groups.Single(g => g.TargetClasses.Contains("Ring"));
+        var amulet = result.Groups.Single(g => g.TargetClasses.Contains("Amulet"));
+        ItemPropertyTerms.HasQualityAlternative(ring.Token).Should().BeTrue();
+        ItemPropertyTerms.HasQualityAlternative(amulet.Token).Should().BeFalse();
         var tokens = Explainer.Tokenize(result.Query, corpus.Syntax).ToList();
-        tokens.Where(t => !t.Excluded).Should().OnlyContain(t =>
-            ItemPropertyTerms.HasQualityAlternative(t.Phrase));
+        var keyword = tokens.Single(t => t.Phrase.Contains("Item Class: Rings", StringComparison.Ordinal));
+        ItemPropertyTerms.HasQualityAlternative(keyword.Phrase).Should().BeFalse();
         tokens.Where(t => t.Excluded).Should().ContainSingle()
             .Which.Phrase.Should().NotContain(ItemPropertyTerms.Quality);
         QueryShape.Validate(result.Query).Should().BeEmpty();
     }
 
     [Fact]
-    public void PasteComposer_NoSlotsWithQuality_EmitsQualityOnly()
+    public void PasteComposer_QualityOnlySlot_IsClassScopedAndEnrolled()
     {
         var corpus = Corpus();
-        var result = new PasteComposer(corpus).Compose([], [], alsoMatchQuality: true);
+        var composer = new PasteComposer(corpus);
 
-        result.Query.Should().Be("\"lity:\"");
+        var single = composer.Compose(
+            [new PasteSlotCriterion("Ring", [], "ring", AlsoMatchQuality: true)], []);
+        single.Anchor.Should().Be(": Ri");
+        single.Groups.Should().ContainSingle()
+            .Which.Token.Should().Be("lity:");
+        single.Query.Should().Be("\": Ri\" \"lity:\"");
+
+        var two = composer.Compose(
+        [
+            new PasteSlotCriterion("Ring", [], "ring", AlsoMatchQuality: true),
+            new PasteSlotCriterion("Amulet", [], "amulet", AlsoMatchQuality: true),
+        ], []);
+        two.Anchor.Should().Be(": (Am|Ri)");
+        two.Groups.Should().ContainSingle()
+            .Which.Token.Should().Be("lity:");
+        two.Query.Should().Be("\": (Am|Ri)\" \"lity:\"");
+
+        var mixed = composer.Compose(
+        [
+            new PasteSlotCriterion("Ring", [], "ring", AlsoMatchQuality: true),
+            new PasteSlotCriterion(
+                "Amulet", [new ModifierRequirement("Strength1")], "amulet"),
+        ], []);
+        mixed.Anchor.Should().Be(": (Am|Ri)");
+        var ringGroup = mixed.Groups.Single(g => g.TargetClasses.Contains("Ring"));
+        ringGroup.Token.Should().Be(": (Am)|lity:");
+        var amuletGroup = mixed.Groups.Single(g => g.TargetClasses.Contains("Amulet"));
+        ItemPropertyTerms.HasQualityAlternative(amuletGroup.Token).Should().BeFalse();
+    }
+
+    [Fact]
+    public void PasteComposer_NoSlotsHasNoQualityBlock()
+    {
+        var corpus = Corpus();
+        var result = new PasteComposer(corpus).Compose([], []);
+
+        result.Query.Should().BeEmpty();
         result.Anchor.Should().BeEmpty();
         result.Groups.Should().BeEmpty();
     }

@@ -44,9 +44,12 @@ semantics. Counts below are unchanged.
 - In-game safety fixtures are part of the oracle; unique, socketable, base,
   and skill text is still not a complete game-text model.
 - `Quality: +20%`, `Quality: +10%`, and `Quality: +17%` are modeled item
-  property lines in `UniversalLines`, so every exact-table fragment is proven
-  not to match them. `lity:` is the shortest property-specific fragment that
-  matches the Quality lines and no other modeled non-Quality text.
+  property lines in `UniversalLines`, so every exact-table fragment for both
+  games is proven not to match them. `lity:` is the shortest
+  property-specific fragment that matches the Quality lines and no other
+  modeled non-Quality text. The PoE1 table is unchanged and strict under the
+  expanded corpus; its proof/status were re-run with the current solver
+  (1,917/1,917 scopes, 0 failures).
 
 ## Target display
 

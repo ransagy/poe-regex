@@ -43,7 +43,7 @@ public class CompatibilityTests
     {
         var snapshot = WorkbenchSnapshot.Capture(new WorkbenchState());
         snapshot.Version.Should().Be(9);
-        snapshot.AlsoMatchQuality.Should().BeFalse();
+        snapshot.Global.AlsoMatchQuality.Should().BeFalse();
         SnapshotValidator.IsValid(snapshot).Should().BeTrue();
     }
 
@@ -58,7 +58,8 @@ public class CompatibilityTests
 
         removed.Should().BeEmpty();
         state.Mode.Should().Be("advanced");
-        state.AlsoMatchQuality.Should().BeFalse("older snapshots had no Quality toggle");
+        state.Global.AlsoMatchQuality.Should().BeFalse("older snapshots had no Quality toggle");
+        state.CriteriaFor("boots").AlsoMatchQuality.Should().BeFalse();
         state.ExternalIncludes.Should().ContainSingle();
         var boots = state.CriteriaFor("boots");
         boots.Included.Should().HaveCount(2);

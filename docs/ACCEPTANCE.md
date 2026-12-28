@@ -347,7 +347,7 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 166 core + 601 web + 60 data-build. New coverage includes the
+- Tests: 170 core + 605 web + 62 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste
@@ -361,37 +361,48 @@ rerun it on a quiet host before treating it as a regression signal.
 
 ## Quality OR filter
 
-- **Item properties → Also match Quality** is a global toggle in the picker
-  scope area, available in All gear and Per slot (including empty advanced
-  focus/class states). It is persisted as snapshot v9; older snapshots restore
-  with Quality off, and older clients reject v9 rather than dropping it.
-- The compiler appends `|lity:` to every positive quoted block: class anchor,
-  included/all-of pick groups, and positive external includes. A quality-only
-  query is `"lity:"` in either mode (7 characters); exclusions remain
-  `"!term"` blocks and still exclude quality items. An excluded-only class
-  scope compiles as its positive complement plus `|lity:`.
+- **Item properties → Also match Quality** is scoped to criteria: All gear
+  edits the global criteria from the picker scope area; Per slot edits the
+  focused slot variant and appears only after a slot/class is chosen. Flagging
+  a slot enrolls it immediately even with no mods, and the two modes’ flags
+  are independent. Flags persist per `SlotCriteria` in snapshot v9; older
+  snapshots restore with Quality off, and older clients reject v9 rather than
+  dropping the flags.
+- **All gear** remains a global OR: every positive block (class-scope anchor,
+  pick/all-of groups, positive external includes) gets `|lity:`; an
+  excluded-only class scope uses its positive complement plus `|lity:`, and a
+  quality-only query is `"lity:"` (7 characters).
+- **Per slot** is class-scoped: the class anchor stays plain and `|lity:` is
+  added only to that slot’s pick/all-of blocks; a quality-only slot emits its
+  own `lity:` block (`: (others)|lity:` in a combined paste). Combined pastes
+  qualify only marked slots and keep external terms ANDed. Exclusions stay
+  `"!term"` blocks and still exclude quality items in both modes.
 - The lab matcher treats `lity:` as matching `Quality:` lines only, not rarity,
   quantity, or mod text that mentions Quality. Quality lines parse into the
-  item's base lines and match through `TestItem.MatchLines`.
-- `lity:` (5 characters, adding 6 per positive block) is verified against the
+  item’s base lines and match through `TestItem.MatchLines`.
+- `lity:` (5 characters, adding 6 per marked block) is verified against the
   modeled corpus as the shortest property-specific fragment; shorter forms
-  such as `y:`, `ty:`, and `ity:` match `Quantity:`/`Rarity:`. The PoE2 exact
-  table/proof/status and tier plans were regenerated with the Quality lines in
-  `UniversalLines` and strict foreign-line checks for multi-line patterns:
-  4,705/4,705 scopes proven, 0 failures, `shortestProven: true`; PoE1 status
-  remains stale-free and proven. The regeneration also shortened the Focus
-  `% more Spell Damage` fragment and replaced six multi-line fragments that
-  matched foreign/Quality text.
-- **Your picks** shows a removable `Quality (any)` row with exact cost (for
-  example `+6 chars × 3 blocks = +18`), the visible note `Exclusions still
-  apply to quality items.`, and a concise warning near/over 250 characters.
-  The ruler includes a quality segment in simple any-of mode.
+  such as `y:`, `ty:`, and `ity:` match `Quantity:`/`Rarity:`. Quality lines
+  are in `UniversalLines`: PoE2 table/proof/status and tier plans were
+  regenerated with strict foreign checks for multi-line patterns (4,705/4,705
+  scopes proven, 0 failures, `shortestProven: true`; the regeneration also
+  shortened the Focus `% more Spell Damage` fragment and replaced six
+  multi-line fragments). PoE1 proof was re-verified against the current corpus
+  and solver (1,917/1,917 scopes, 0 failures, `shortestProven: true` after
+  status check), and its shipped table also avoids all Quality fragments.
+- **Your picks** shows a removable `Quality (any)` row inside each marked
+  scope with exact cost (for example `+6 chars × 1 block = +6`, or
+  `7 chars (quality only)`), the visible note `Exclusions still apply to
+  quality items.`, and a concise warning near/over 250 characters. The ruler
+  includes a quality segment in simple any-of mode.
 - Import/reconstruction recognizes `lity:` and the `Quality:` alias as a
-  property toggle (not an unknown term or mod family), round-trips simple,
-  advanced and multi-class pastes, supports excluded-only class scopes, and
-  fails closed if Quality appears on only some positive blocks. Guide import
-  reports a property branch and applies the toggle.
-- Tests: `QualityTests` in Core, Web, and Data.Build (counts above).
+  property toggle (not an unknown term or mod family), round-trips All gear
+  global, per-slot single, and multi-class paste queries with independent slot
+  flags, handles quality-only slots and excluded-only class scopes, and fails
+  closed if Quality appears on only some of a scope’s blocks. Guide import
+  reports a property branch and applies the All gear toggle. PoE1 runtime,
+  lab matching, and reconstruction are covered by a dedicated test.
+- Tests: `QualityTests` in Core, Web, and Data.Build (counts below).
 
 ## PWA
 

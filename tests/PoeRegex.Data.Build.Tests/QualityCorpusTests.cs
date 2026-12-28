@@ -35,6 +35,28 @@ public class QualityCorpusTests
     }
 
     [Theory]
+    [InlineData("poe2", 4705)]
+    [InlineData("poe1", 1917)]
+    public void ProofAndStatus_AreProvenWithQualityModeled(string game, int scopes)
+    {
+        var root = RepoRoot();
+        using var proof = JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            root, "docs", $"CANDIDATE-PROOF-{game}.json")));
+        var proofRoot = proof.RootElement;
+        proofRoot.GetProperty("checkedScopes").GetInt32().Should().Be(scopes);
+        proofRoot.GetProperty("workScopes").GetInt32().Should().Be(scopes);
+        proofRoot.GetProperty("failed").GetInt32().Should().Be(0);
+        proofRoot.GetProperty("status").GetString().Should().Be("proven-in-grammar");
+
+        using var status = JsonDocument.Parse(File.ReadAllText(Path.Combine(
+            root, "docs", $"CANDIDATE-STATUS-{game}.json")));
+        var statusRoot = status.RootElement.GetProperty("status");
+        statusRoot.GetProperty("stale").GetBoolean().Should().BeFalse();
+        statusRoot.GetProperty("shortestProven").GetBoolean().Should().BeTrue();
+        statusRoot.GetProperty("proof").GetProperty("failed").GetInt32().Should().Be(0);
+    }
+
+    [Theory]
     [InlineData("poe2")]
     [InlineData("poe1")]
     public void ShippedFragments_AvoidQualityLines(string game)

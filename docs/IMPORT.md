@@ -94,8 +94,10 @@ with PoE2 and resolves near equivalents by family key/display text.
 - exclusions
 - the Quality item property (`lity:` and the longer `Quality:` alias): a
   quality alternative is stripped from each positive block and reconstructed
-  as the Also match Quality toggle, not an unknown keyword or a mod family;
-  the canonical recompile uses `lity:` and rejects partial application
+  as the global All gear toggle or the owning slot's Per-slot toggle (never
+  an unknown keyword or mod family); the canonical recompile uses `lity:` and
+  rejects partial application, including a per-slot paste whose marked classes
+  disagree with its blocks
 - unknown/custom tokens preserved for review
 
 The fallback is only used for synthetic/regex-shaped phrases, so plain unknown
@@ -129,9 +131,9 @@ as search-string reconstruction:
   known non-mod terms are preserved as custom text, grouped under one Custom
   text section with Any of / Must match / None of roles; custom text in the
   same quoted group as mods is ORed with them;
-- a `Quality:`/`lity:` branch becomes the global Also match Quality property
-  toggle instead of matching a mod family, and appears as a property branch
-  in the guide summary;
+- a `Quality:`/`lity:` branch becomes the All gear Also match Quality
+  property toggle instead of matching a mod family, and appears as a property
+  branch in the guide summary;
 - unknown text that matches no known item line is dropped with a
   verify-in-game diagnostic;
 - the preview and apply path reuse the read-only Your-picks view.

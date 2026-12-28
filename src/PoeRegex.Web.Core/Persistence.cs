@@ -20,12 +20,10 @@ public sealed record WorkbenchSnapshot(
     List<string>? ExternalIncludes = null,
     string Game = "poe2",
     Dictionary<string, List<SlotCriteria>>? SlotVariants = null,
-    Dictionary<string, int>? ActiveVariants = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool AlsoMatchQuality = false)
+    Dictionary<string, int>? ActiveVariants = null)
 {
-    // v9 adds the global Quality OR flag. Older clients reject v9 rather than
-    // silently dropping it; v8 and older still load here with Quality off.
+    // v9 adds per-criteria Quality OR flags. Older clients reject v9 rather
+    // than silently dropping them; v8 and older load here with Quality off.
     public const int CurrentVersion = 9;
 
     public static WorkbenchSnapshot Capture(WorkbenchState state, string game = "poe2")
@@ -48,8 +46,7 @@ public sealed record WorkbenchSnapshot(
                 .ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal),
             state.SlotVariants.Where(kv => kv.Value.Count > 0)
                 .OrderBy(kv => RankOf(rank, kv.Key))
-                .ToDictionary(kv => kv.Key, kv => state.ActiveVariantIndex(kv.Key), StringComparer.Ordinal),
-            state.AlsoMatchQuality);
+                .ToDictionary(kv => kv.Key, kv => state.ActiveVariantIndex(kv.Key), StringComparer.Ordinal));
     }
 
     private static Dictionary<string, int> SlotRank() =>
@@ -152,6 +149,7 @@ public sealed record WorkbenchSnapshot(
         clone.Excluded.AddRange(source.Excluded);
         clone.ClassScope.CopyFrom(source.ClassScope);
         clone.MatchAll = source.MatchAll;
+        clone.AlsoMatchQuality = source.AlsoMatchQuality;
         clone.NormalizeMatchAll();
         return clone;
     }
@@ -206,6 +204,7 @@ public sealed record WorkbenchSnapshot(
                         mine.ClassScope.CopyFrom(v.ClassScope);
                         ExpandLegacyShieldScope(mine.ClassScope, expandShield);
                         mine.MatchAll = v.MatchAll;
+                        mine.AlsoMatchQuality = v.AlsoMatchQuality;
                         mine.NormalizeMatchAll();
                         return mine;
                     })
@@ -236,6 +235,7 @@ public sealed record WorkbenchSnapshot(
             mine.ClassScope.CopyFrom(crit.ClassScope);
             ExpandLegacyShieldScope(mine.ClassScope, expandShield);
             mine.MatchAll = crit.MatchAll;
+            mine.AlsoMatchQuality = crit.AlsoMatchQuality;
             mine.NormalizeMatchAll();
             var expanded = ExpandLegacyShieldVariants(
                 [mine], 0, expandShield, out var expandedActive);
@@ -249,11 +249,11 @@ public sealed record WorkbenchSnapshot(
         state.Global.ClassScope.CopyFrom(snap.Global.ClassScope);
         ExpandLegacyShieldScope(state.Global.ClassScope, expandShield);
         state.Global.MatchAll = snap.Global.MatchAll;
+        state.Global.AlsoMatchQuality = snap.Global.AlsoMatchQuality;
         state.Global.NormalizeMatchAll();
         state.ExternalIncludes.Clear();
         state.ExternalIncludes.AddRange(
             (snap.ExternalIncludes ?? []).Where(e => e.Length > 0).Distinct(StringComparer.Ordinal));
-        state.SetAlsoMatchQuality(snap.AlsoMatchQuality);
         if (!items) return;
         state.TestItems.Clear();
         if (snap.TestItems is null) return;

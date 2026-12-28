@@ -29,11 +29,11 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     public IReadOnlyList<RulerSegment> RulerSegments => _ruler;
     public Block? Anchor { get; private set; }
 
-    /// <summary>Number of positive blocks carrying the Quality property alternative.</summary>
+    /// <summary>Aggregate Quality info across the current query (All gear uses this row).</summary>
+    public sealed record QualityInfo(int Blocks, int Cost, bool Only, string Summary);
+
     public int QualityBlocks { get; private set; }
-    /// <summary>Characters the Quality alternative adds to the query (or the whole 7-char property block when Quality-only).</summary>
     public int QualityCost { get; private set; }
-    /// <summary>True when the query is only the Quality property block.</summary>
     public bool QualityOnly { get; private set; }
     public bool HasQuality => QualityBlocks > 0;
     public string QualitySummary => QualityOnly
@@ -55,6 +55,8 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     private List<string> _externalOrder = [];
     private readonly List<Block> _externalBlocks = [];
     private readonly List<int> _qualityBlocks = [];
+    private readonly Dictionary<int, int> _blockQualityCost = [];
+    private readonly Dictionary<int, bool> _blockQualityOnly = [];
     private readonly Dictionary<string, List<int>> _scopeBlocks = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Scope, WantedMod Pick), int> _pickBlock = [];
     private readonly Dictionary<int, List<int>> _segmentsByBlock = [];
@@ -100,6 +102,8 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         _blocks = [];
         _externalBlocks.Clear();
         _qualityBlocks.Clear();
+        _blockQualityCost.Clear();
+        _blockQualityOnly.Clear();
         Anchor = null;
         QualityBlocks = 0;
         QualityCost = 0;
@@ -125,25 +129,31 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
                 hasQuality = true;
                 qualityOnly = withoutQuality.Length == 0;
             }
+            var advancedGroup = advanced && i >= 1 && i - 1 < _groups.Count;
             if (hasQuality)
             {
+                var contribution = qualityOnly
+                    ? texts[i].Length
+                    : phrase.Length - withoutQuality.Length;
                 _qualityBlocks.Add(i);
+                _blockQualityCost[i] = contribution;
+                _blockQualityOnly[i] = qualityOnly;
                 QualityBlocks++;
                 if (qualityOnly)
                 {
                     QualityOnly = true;
-                    QualityCost = texts[i].Length;
+                    QualityCost += contribution;
                 }
                 else
                 {
-                    QualityCost += phrase.Length - withoutQuality.Length;
+                    QualityCost += contribution;
                 }
             }
 
             string role, label;
             var classScopeBlock = !advanced && !state.Global.ClassScope.IsEmpty &&
                 i == 0 && phrase.StartsWith(": ", StringComparison.Ordinal);
-            if (qualityOnly)
+            if (qualityOnly && !advancedGroup)
             {
                 role = "quality";
                 label = "Quality (any)";
@@ -178,7 +188,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
                 role = "anchor";
                 label = "Item classes";
             }
-            else if (advanced && i >= 1 && i - 1 < _groups.Count)
+            else if (advancedGroup)
             {
                 role = "inc";
                 label = string.Join(" + ", state.ActiveVariants()
@@ -432,9 +442,60 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     /// <summary>True when this pick owns a hot ruler segment (simple any-of).</summary>
     public bool IsPickHot(WantedMod pick) => _hotPicks.Contains(pick);
 
-    public bool IsQualityHot => _qualityBlocks.Any(_hot.Contains);
+    public QualityInfo QualityFor(string? slot, int? variant = null)
+    {
+        if (slot is null && state.Mode != "advanced")
+        {
+            var blocks = _qualityBlocks.Count;
+            var cost = _qualityBlocks.Sum(i => _blockQualityCost.GetValueOrDefault(i));
+            var only = blocks > 0 &&
+                       _qualityBlocks.All(i => _blockQualityOnly.GetValueOrDefault(i));
+            return new QualityInfo(
+                blocks, cost, only,
+                only
+                    ? $"{cost} chars (quality only)"
+                    : $"+6 chars × {blocks} {(blocks == 1 ? "block" : "blocks")} = +{cost}");
+        }
 
-    public void HotQuality() => Hot(_qualityBlocks);
+        var resolvedVariant = variant ??
+            (slot is null ? (int?)null : state.ActiveVariantIndex(slot));
+        var indices = QualityBlockIndices(slot, resolvedVariant);
+        var count = indices.Count;
+        var criteria = slot is null ? state.Global : state.CriteriaFor(slot, resolvedVariant);
+        if (slot is not null && criteria.Included.Count == 0 && count > 0)
+        {
+            var fullCost = indices.Sum(i => _blocks[i].Text.Length);
+            return new QualityInfo(count, fullCost, true, $"{fullCost} chars (quality only)");
+        }
+        var total = indices.Sum(i => _blockQualityCost.GetValueOrDefault(i));
+        var standalone = count > 0 &&
+                         indices.All(i => _blockQualityOnly.GetValueOrDefault(i));
+        return new QualityInfo(
+            count, total, standalone,
+            standalone
+                ? $"{total} chars (quality only)"
+                : $"+6 chars × {count} {(count == 1 ? "block" : "blocks")} = +{total}");
+    }
+
+    public IReadOnlyList<int> QualityBlockIndices(string? slot, int? variant = null)
+    {
+        if (slot is null && state.Mode != "advanced") return _qualityBlocks;
+        var resolvedVariant = variant ??
+            (slot is null ? (int?)null : state.ActiveVariantIndex(slot));
+        var key = ScopeKey(slot, resolvedVariant);
+        if (!_scopeBlocks.TryGetValue(key, out var scope)) return [];
+        return scope.Where(_blockQualityCost.ContainsKey).ToList();
+    }
+
+    public bool IsQualityHotFor(string? slot, int? variant = null) =>
+        QualityBlockIndices(slot, variant).Any(_hot.Contains);
+
+    public void HotQualityFor(string? slot, int? variant = null) =>
+        Hot(QualityBlockIndices(slot, variant));
+
+    public bool IsQualityHot => IsQualityHotFor(null);
+
+    public void HotQuality() => HotQualityFor(null);
 
     public void Hot(int index) => Hot([index]);
 
@@ -528,22 +589,22 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             return (engine.CompilePicks(
                 state.Global.Included, state.Global.Excluded, state.Global.MatchAll, null,
                 state.ExternalIncludes, state.Global.ClassScope,
-                state.AlsoMatchQuality), null);
+                state.Global.AlsoMatchQuality), null);
 
-        var active = state.ActiveSlots();
-        if (active.Count == 0 && !state.AlsoMatchQuality) return (null, null);
+        var active = state.ActiveVariants();
+        if (active.Count == 0) return (null, null);
         var paste = engine.Combine(
-            active.Select(s =>
+            active.Select(v =>
             {
-                var crit = state.CriteriaFor(s);
-                return ($"{s} ({crit.ClassId})", crit.ClassId,
-                    (IEnumerable<WantedMod>)crit.Included, crit.MatchAll);
+                var crit = v.Criteria;
+                return ($"{v.SlotId} ({crit.ClassId})", crit.ClassId,
+                    (IEnumerable<WantedMod>)crit.Included, crit.MatchAll,
+                    crit.AlsoMatchQuality);
             }),
-            active.SelectMany(s => state.CriteriaFor(s).Excluded)
+            active.SelectMany(v => v.Criteria.Excluded)
                 .Concat(state.Global.Excluded).Distinct(StringComparer.Ordinal),
             allowOverflow: true,
-            externalIncludes: state.ExternalIncludes,
-            alsoMatchQuality: state.AlsoMatchQuality);
+            externalIncludes: state.ExternalIncludes);
         return (null, paste);
     }
 }

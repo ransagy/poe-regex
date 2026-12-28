@@ -126,7 +126,8 @@
 
     private static string PickCount(SlotCriteria variant)
     {
-        var count = variant.Included.Count + variant.Excluded.Count;
+        var count = variant.Included.Count + variant.Excluded.Count +
+                    (variant.AlsoMatchQuality ? 1 : 0);
         return $"{count} {(count == 1 ? "pick" : "picks")}";
     }
 

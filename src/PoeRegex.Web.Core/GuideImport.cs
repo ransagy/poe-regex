@@ -158,10 +158,9 @@ public sealed class GuideImportService(
             return new GuideImportResult(null, branches, warnings, null);
         }
 
-        var slot = new ReconstructedSlot("global", "", picks, false);
+        var slot = new ReconstructedSlot("global", "", picks, false, alsoMatchQuality);
         var workbench = new ReconstructedWorkbench(
-            true, "simple", [slot], excludes, externalIncludes, [], warnings,
-            AlsoMatchQuality: alsoMatchQuality);
+            true, "simple", [slot], excludes, externalIncludes, [], warnings);
         return new GuideImportResult(
             workbench, branches, warnings, workbench.Recompile(engine));
     }

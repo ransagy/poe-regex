@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -15,6 +16,22 @@ namespace PoeRegex.Web.Tests;
 public class QualityTests
 {
     private static readonly EngineService Engine = new();
+
+    private static EngineService Poe1Engine()
+    {
+        var root = Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        var dir = Path.Combine(root, "data", "catalogs");
+        var catalog = new FileCatalogSource(
+            Path.Combine(dir, "poe1.catalog.json")).Load();
+        var table = JsonSerializer.Deserialize(
+            File.ReadAllText(Path.Combine(dir, "poe1.fragments.json")),
+            CatalogJsonContext.Default.FragmentTable)!;
+        var vendor = JsonSerializer.Deserialize(
+            File.ReadAllText(Path.Combine(dir, "poe1.vendor-corpus.json")),
+            CatalogJsonContext.Default.VendorCorpusFile)!;
+        return new EngineService(new GameData(catalog, table, vendor));
+    }
 
     private static BunitContext Context()
     {
@@ -58,32 +75,46 @@ public class QualityTests
             .Should().Be(on.Query);
         engine.CompilePicks([pick], [], false, null).Query.Should().Be(off.Query);
 
+        var slotOff = engine.CompilePicks([pick], [], false, "Helmet");
+        var slotOn = engine.CompilePicks([pick], [], false, "Helmet", alsoMatchQuality: true);
+        slotOn.Query.Should().Be(slotOff.Query[..^1] + "|lity:\"");
+        slotOn.Query.Should().StartWith("\": Hel\" ");
+        slotOn.Length.Should().Be(slotOff.Length + 6);
+
         var comboOff = engine.Combine(
             [("helmet", "Helmet", (IEnumerable<WantedMod>)[pick])], []);
         var comboOn = engine.Combine(
-            [("helmet", "Helmet", (IEnumerable<WantedMod>)[pick])], [],
-            alsoMatchQuality: true);
+            [("helmet", "Helmet", (IEnumerable<WantedMod>)[pick], false, true)], []);
         comboOn.Query.Should().Contain("|lity:");
-        comboOn.Anchor.Should().Contain("|lity:");
+        comboOn.Anchor.Should().NotContain("|lity:");
         comboOn.Groups.Should().OnlyContain(g => g.Token.Contains("|lity:"));
-        comboOn.Query.Length.Should().BeGreaterThan(comboOff.Query.Length);
+        comboOn.Query.Length.Should().Be(comboOff.Query.Length + 6);
         QueryShape.Validate(comboOn.Query).Should().BeEmpty();
+        engine.Combine(
+                [("helmet", "Helmet", (IEnumerable<WantedMod>)[pick], false, true)], [])
+            .Query.Should().Be(comboOn.Query);
+        engine.Combine(
+                [("helmet", "Helmet", (IEnumerable<WantedMod>)[pick], false, false)], [])
+            .Query.Should().Be(comboOff.Query);
     }
 
     [Fact]
-    public void QualityOnly_EmitsStandaloneBlockInBothModes()
+    public void QualityOnly_IsGlobalForAllGearAndClassScopedPerSlot()
     {
         var engine = new EngineService();
-        var query = engine.CompilePicks([], [], false, null, alsoMatchQuality: true).Query;
-        query.Should().Be("\"lity:\"");
-        query.Length.Should().Be(7);
+        var simple = engine.CompilePicks([], [], false, null, alsoMatchQuality: true);
+        simple.Query.Should().Be("\"lity:\"");
+        simple.Length.Should().Be(7);
 
+        var slot = engine.CompilePicks([], [], false, "Ring", alsoMatchQuality: true);
+        slot.Query.Should().StartWith("\": Ri\" ");
+        slot.Query.Should().EndWith("\"lity:\"");
         var paste = engine.Combine(
-            Array.Empty<(string, string, IEnumerable<WantedMod>)>(), [],
-            allowOverflow: true, alsoMatchQuality: true);
-        paste.Query.Should().Be("\"lity:\"");
-        paste.Anchor.Should().BeEmpty();
-        paste.Groups.Should().BeEmpty();
+            [("ring1", "Ring", (IEnumerable<WantedMod>)[], false, true)], [],
+            allowOverflow: true);
+        paste.Query.Should().Be("\": Ri\" \"lity:\"");
+        paste.Anchor.Should().Be(": Ri");
+        paste.Groups.Should().ContainSingle().Which.Token.Should().Be("lity:");
     }
 
     [Fact]
@@ -120,6 +151,15 @@ public class QualityTests
             .Match.Should().BeTrue("Quality is ORed into the pick block");
         ItemMatcher.Match(withoutQuality.Query, item.MatchLines(), engine.Syntax)
             .Match.Should().BeFalse();
+
+        var slotWithQuality = engine.CompilePicks(
+            [new WantedMod("IncreasedLife6")], [], false, "Body Armour",
+            alsoMatchQuality: true);
+        ItemMatcher.Match(slotWithQuality.Query, item.MatchLines(), engine.Syntax)
+            .Match.Should().BeTrue("Quality is ORed into the slot's criterion");
+        ItemMatcher.Match(slotWithQuality.Query,
+                ["Item Class: Helmets", "Quality: +20%"], engine.Syntax)
+            .Match.Should().BeFalse("per-slot Quality stays inside its class anchor");
     }
 
     [Fact]
@@ -135,6 +175,16 @@ public class QualityTests
         ItemMatcher.Match(query,
                 ["Item Class: Body Armours", "Quality: +20%", "+8 to Strength"], engine.Syntax)
             .Match.Should().BeFalse();
+
+        var slotQuery = engine.CompilePicks(
+            [], ["Strength1"], false, "Ring", alsoMatchQuality: true).Query;
+        ItemMatcher.Match(slotQuery, ["Item Class: Rings", "Quality: +20%"], engine.Syntax)
+            .Match.Should().BeTrue();
+        ItemMatcher.Match(slotQuery,
+                ["Item Class: Rings", "Quality: +20%", "+8 to Strength"], engine.Syntax)
+            .Match.Should().BeFalse();
+        ItemMatcher.Match(slotQuery, ["Item Class: Helmets", "Quality: +20%"], engine.Syntax)
+            .Match.Should().BeFalse();
     }
 
     [Fact]
@@ -144,10 +194,11 @@ public class QualityTests
         var state = new WorkbenchState();
         state.AddInclude(null, new WantedMod("IncreasedLife6"));
         state.ToggleGlobalClassScope("Bow");
-        state.SetAlsoMatchQuality(true);
+        state.SetAlsoMatchQuality(null, true);
         var result = engine.CompilePicks(
             state.Global.Included, state.Global.Excluded, state.Global.MatchAll, null,
-            state.ExternalIncludes, state.Global.ClassScope, true);
+            state.ExternalIncludes, state.Global.ClassScope,
+            state.Global.AlsoMatchQuality);
         var model = new SearchModel(engine, state);
         model.Update(result, null);
 
@@ -166,10 +217,10 @@ public class QualityTests
         var state = new WorkbenchState();
         state.AddInclude(null, new WantedMod("IncreasedLife6"));
         state.AddInclude(null, new WantedMod("Strength1"));
-        state.SetAlsoMatchQuality(true);
+        state.SetAlsoMatchQuality(null, true);
         var result = engine.CompilePicks(
             state.Global.Included, state.Global.Excluded, state.Global.MatchAll, null,
-            alsoMatchQuality: true);
+            alsoMatchQuality: state.Global.AlsoMatchQuality);
         var model = new SearchModel(engine, state);
         model.Update(result, null);
 
@@ -182,7 +233,7 @@ public class QualityTests
     }
 
     [Fact]
-    public void SearchModel_AdvancedTwoSlots_ReportsThreeQualityBlocksAndQualityOnly()
+    public void SearchModel_AdvancedTwoSlots_ReportsPerSlotQualityCostAndQualityOnly()
     {
         var engine = new EngineService();
         var state = new WorkbenchState();
@@ -191,38 +242,63 @@ public class QualityTests
         state.SetSlotClass("offhand", "TowerShield");
         state.AddInclude("weapon", new WantedMod("IncreasedLife6"));
         state.AddInclude("offhand", new WantedMod("Strength1"));
-        state.SetAlsoMatchQuality(true);
+        state.SetAlsoMatchQuality("weapon", true);
         var paste = engine.Combine(
             state.ActiveVariants().Select(v =>
                 ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
-                    (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
-            [], allowOverflow: true, alsoMatchQuality: true);
+                    (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll,
+                    v.Criteria.AlsoMatchQuality)),
+            [], allowOverflow: true);
         var model = new SearchModel(engine, state);
         model.Update(null, paste);
 
         paste.Groups.Should().HaveCount(2);
-        model.QualityBlocks.Should().Be(3);
-        model.QualityCost.Should().Be(18);
-        model.QualitySummary.Should().Be("+6 chars × 3 blocks = +18");
+        paste.Anchor.Should().NotContain("lity:");
+        var weapon = model.QualityFor("weapon", 0);
+        weapon.Blocks.Should().Be(1);
+        weapon.Cost.Should().Be(6);
+        weapon.Summary.Should().Be("+6 chars × 1 block = +6");
+        model.QualityFor("offhand", 0).Blocks.Should().Be(0);
+        model.QualityBlocks.Should().Be(1);
+        model.QualityCost.Should().Be(6);
+
+        state.SetAlsoMatchQuality("offhand", true);
+        var bothPaste = engine.Combine(
+            state.ActiveVariants().Select(v =>
+                ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
+                    (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll,
+                    v.Criteria.AlsoMatchQuality)),
+            [], allowOverflow: true);
+        model.Update(null, bothPaste);
+        model.QualityBlocks.Should().Be(2);
+        model.QualityCost.Should().Be(12);
+        model.QualityFor("weapon", 0).Summary.Should().Be("+6 chars × 1 block = +6");
+        model.QualityFor("offhand", 0).Summary.Should().Be("+6 chars × 1 block = +6");
 
         var only = new WorkbenchState();
         only.SetMode("advanced");
-        only.SetAlsoMatchQuality(true);
+        only.SetSlotClass("ring1", "Ring");
+        only.SetAlsoMatchQuality("ring1", true);
         var onlyPaste = engine.Combine(
-            Array.Empty<(string, string, IEnumerable<WantedMod>)>(), [],
-            allowOverflow: true, alsoMatchQuality: true);
+            only.ActiveVariants().Select(v =>
+                ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
+                    (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll,
+                    v.Criteria.AlsoMatchQuality)),
+            [], allowOverflow: true);
+        onlyPaste.Query.Should().Be("\": Ri\" \"lity:\"");
         var onlyModel = new SearchModel(engine, only);
         onlyModel.Update(null, onlyPaste);
+        var onlyInfo = onlyModel.QualityFor("ring1", 0);
+        onlyInfo.Only.Should().BeTrue();
+        onlyInfo.Summary.Should().Be("7 chars (quality only)");
         onlyModel.QualityOnly.Should().BeTrue();
-        onlyModel.QualityBlocks.Should().Be(1);
         onlyModel.QualityCost.Should().Be(7);
-        onlyModel.QualitySummary.Should().Be("7 chars (quality only)");
-        onlyModel.Blocks.Should().ContainSingle().Which.Role.Should().Be("quality");
-        onlyModel.Anchor.Should().BeNull();
+        onlyModel.Anchor!.Role.Should().Be("anchor");
+        onlyModel.Blocks.Should().Contain(b => b.Role == "inc" && b.Text == "\"lity:\"");
     }
 
     [Fact]
-    public void ModPicker_OffersGlobalQualityToggle()
+    public void ModPicker_OffersGlobalAndPerSlotQualityToggle()
     {
         using var ctx = Context();
         var state = new WorkbenchState();
@@ -237,15 +313,59 @@ public class QualityTests
         toggle.HasAttribute("checked").Should().BeFalse();
 
         toggle.Change(true);
-        state.AlsoMatchQuality.Should().BeTrue();
+        state.Global.AlsoMatchQuality.Should().BeTrue();
         cut.Find("#also-match-quality").HasAttribute("checked").Should().BeTrue();
 
         cut.Find("#also-match-quality").Change(false);
-        state.AlsoMatchQuality.Should().BeFalse();
+        state.Global.AlsoMatchQuality.Should().BeFalse();
+
+        state.SetMode("advanced");
+        state.SetSlotClass("helmet", "Helmet");
+        var slotCut = ctx.Render<ModPicker>(p => p
+            .Add(x => x.State, state)
+            .Add(x => x.Scope, "helmet")
+            .Add(x => x.Mods, Engine.ModsForClass("Helmet")));
+        slotCut.Find("#also-match-quality").Change(true);
+        state.CriteriaFor("helmet").AlsoMatchQuality.Should().BeTrue();
+        state.Global.AlsoMatchQuality.Should().BeFalse();
+        state.ActiveVariants().Should().Contain(v => v.SlotId == "helmet");
+        slotCut.Find("#also-match-quality").HasAttribute("checked").Should().BeTrue();
+
+        slotCut.Find("#also-match-quality").Change(false);
+        state.CriteriaFor("helmet").AlsoMatchQuality.Should().BeFalse();
+        state.ActiveVariants().Should().NotContain(v => v.SlotId == "helmet");
     }
 
     [Fact]
-    public void PickBreakdown_ShowsQualityCostNoteWarningAndRemove()
+    public void PickBreakdown_ShowsGlobalSimpleQualityCostNoteWarningAndRemove()
+    {
+        using var ctx = Context();
+        var engine = new EngineService();
+        var state = new WorkbenchState();
+        state.AddInclude(null, new WantedMod("IncreasedLife6"));
+        state.SetAlsoMatchQuality(null, true);
+        var result = engine.CompilePicks(
+            state.Global.Included, state.Global.Excluded, state.Global.MatchAll, null,
+            alsoMatchQuality: state.Global.AlsoMatchQuality);
+        var model = new SearchModel(engine, state);
+        model.Update(result, null);
+
+        var cut = ctx.Render<PickBreakdown>(p => p
+            .Add(x => x.Model, model)
+            .Add(x => x.State, state));
+
+        var row = cut.Find("#quality-row");
+        row.TextContent.Should().Contain("Quality (any)");
+        row.TextContent.Should().Contain("Quality (any) · +6 chars × 1 block = +6");
+        cut.Find(".bd-quality .bd-note").TextContent.Trim()
+            .Should().Be("Exclusions still apply to quality items.");
+
+        cut.Find("#quality-remove").Click();
+        state.Global.AlsoMatchQuality.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PickBreakdown_ShowsPerSlotQualityRowInsideThatSlotSection()
     {
         using var ctx = Context();
         var engine = new EngineService();
@@ -255,12 +375,13 @@ public class QualityTests
         state.SetSlotClass("offhand", "TowerShield");
         state.AddInclude("weapon", new WantedMod("IncreasedLife6"));
         state.AddInclude("offhand", new WantedMod("Strength1"));
-        state.SetAlsoMatchQuality(true);
+        state.SetAlsoMatchQuality("weapon", true);
         var paste = engine.Combine(
             state.ActiveVariants().Select(v =>
                 ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
-                    (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
-            [], allowOverflow: true, alsoMatchQuality: true);
+                    (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll,
+                    v.Criteria.AlsoMatchQuality)),
+            [], allowOverflow: true);
         var model = new SearchModel(engine, state);
         model.Update(null, paste);
 
@@ -268,15 +389,15 @@ public class QualityTests
             .Add(x => x.Model, model)
             .Add(x => x.State, state));
 
-        var row = cut.Find("#quality-row");
-        row.TextContent.Should().Contain("Quality (any)");
-        row.TextContent.Should().Contain("Quality (any) · +6 chars × 3 blocks = +18");
-        row.TextContent.Should().Contain("+6 chars × 3 blocks = +18");
-        cut.Find(".bd-quality .bd-note").TextContent.Trim()
+        var row = cut.Find("#quality-row-weapon");
+        row.TextContent.Should().Contain("Quality (any) · +6 chars × 1 block = +6");
+        row.QuerySelector(".bd-note")!.TextContent.Trim()
             .Should().Be("Exclusions still apply to quality items.");
+        cut.FindAll("#quality-row-offhand").Should().BeEmpty();
 
-        cut.Find("#quality-remove").Click();
-        state.AlsoMatchQuality.Should().BeFalse();
+        cut.Find("#quality-remove-weapon").Click();
+        state.CriteriaFor("weapon").AlsoMatchQuality.Should().BeFalse();
+        state.CriteriaFor("offhand").AlsoMatchQuality.Should().BeFalse();
     }
 
     [Fact]
@@ -284,7 +405,7 @@ public class QualityTests
     {
         using var ctx = Context();
         var state = new WorkbenchState();
-        state.SetAlsoMatchQuality(true);
+        state.SetAlsoMatchQuality(null, true);
         var model = new SearchModel(Engine, state);
         model.Update(new CompileResult
         {
@@ -312,7 +433,7 @@ public class QualityTests
     }
 
     [Fact]
-    public void Home_QualityToggleUpdatesQueryAndShowsQualityRow()
+    public void Home_SimpleQualityToggleUpdatesQueryAndShowsQualityRow()
     {
         using var ctx = HomeContext(out var engine, out var state);
         state.AddInclude(null, new WantedMod("IncreasedLife6"));
@@ -322,7 +443,7 @@ public class QualityTests
         cut.Find("#also-match-quality").Change(true);
         cut.WaitForAssertion(() =>
         {
-            state.AlsoMatchQuality.Should().BeTrue();
+            state.Global.AlsoMatchQuality.Should().BeTrue();
             cut.Find("#slot-query-simple").TextContent.Should().Contain("lity:");
             cut.Find("#quality-row").TextContent.Should().Contain("Quality (any)");
             cut.Find(".bd-quality .bd-note").TextContent.Trim()
@@ -352,22 +473,33 @@ public class QualityTests
 
         await cut.Find("#query-import-apply").ClickAsync(new MouseEventArgs());
         closed.Should().BeTrue();
-        state.AlsoMatchQuality.Should().BeTrue();
+        state.Global.AlsoMatchQuality.Should().BeTrue();
         engine.CompilePicks(
                 state.Global.Included, state.Global.Excluded,
                 state.Global.MatchAll, null, state.ExternalIncludes,
-                alsoMatchQuality: state.AlsoMatchQuality)
+                alsoMatchQuality: state.Global.AlsoMatchQuality)
             .Query.Should().Be("\"lity:\"");
     }
 
     [Fact]
-    public void Home_AdvancedUnfocused_StillShowsQualityToggle()
+    public void Home_AdvancedHidesQualityToggleUntilSlotChosenAndEnrollsTheSlot()
     {
         using var ctx = HomeContext(out _, out var state);
         state.SetMode("advanced");
         var cut = ctx.Render<Home>();
+        cut.WaitForElement("#slot-helmet");
+        cut.FindAll("#also-match-quality").Should().BeEmpty();
+
+        cut.Find("#slot-helmet").Click();
         cut.WaitForElement("#also-match-quality");
-        cut.Find("#item-properties").TextContent.Should().Contain("Also match Quality");
+        cut.Find("#also-match-quality").Change(true);
+        cut.WaitForAssertion(() =>
+        {
+            state.CriteriaFor("helmet").AlsoMatchQuality.Should().BeTrue();
+            state.ActiveVariants().Should().Contain(v => v.SlotId == "helmet");
+            cut.Find("#slot-query-advanced").TextContent.Should().Contain("lity:");
+            cut.Find("#quality-row-helmet").TextContent.Should().Contain("Quality (any)");
+        });
     }
 
     [Fact]
@@ -385,11 +517,11 @@ public class QualityTests
         simpleResult.Recompile(engine).Should().Be(simple.Query);
         var simpleState = new WorkbenchState();
         simpleResult.ApplyTo(simpleState);
-        simpleState.AlsoMatchQuality.Should().BeTrue();
+        simpleState.Global.AlsoMatchQuality.Should().BeTrue();
         engine.CompilePicks(
                 simpleState.Global.Included, simpleState.Global.Excluded,
                 simpleState.Global.MatchAll, null, simpleState.ExternalIncludes,
-                alsoMatchQuality: simpleState.AlsoMatchQuality)
+                alsoMatchQuality: simpleState.Global.AlsoMatchQuality)
             .Query.Should().Be(simple.Query);
 
         var advanced = engine.CompilePicks(
@@ -397,22 +529,69 @@ public class QualityTests
             alsoMatchQuality: true);
         var advancedResult = rc.ReconstructWorkbench(advanced.Query);
         advancedResult.Ok.Should().BeTrue(string.Join("; ", advancedResult.Diagnostics));
-        advancedResult.AlsoMatchQuality.Should().BeTrue();
+        advancedResult.Slots.Should().ContainSingle()
+            .Which.AlsoMatchQuality.Should().BeTrue();
         advancedResult.Recompile(engine).Should().Be(advanced.Query);
+        var advancedState = new WorkbenchState();
+        advancedResult.ApplyTo(advancedState);
+        advancedState.Mode.Should().Be("advanced");
+        advancedState.CriteriaFor("ring1").AlsoMatchQuality.Should().BeTrue();
+        advancedState.Global.AlsoMatchQuality.Should().BeFalse();
 
         var paste = engine.Combine(
         [
-            ("weapon", "Crossbow", new[] { new WantedMod("IncreasedLife6") }),
-            ("offhand", "TowerShield", new[] { new WantedMod("Strength1") }),
-        ], ["Dexterity1"], allowOverflow: true, alsoMatchQuality: true);
+            ("weapon", "Crossbow", (IEnumerable<WantedMod>)new[] { new WantedMod("IncreasedLife6") }, false, true),
+            ("offhand", "TowerShield", (IEnumerable<WantedMod>)new[] { new WantedMod("Strength1") }, false, false),
+        ], ["Dexterity1"], allowOverflow: true);
         var pasteResult = rc.ReconstructWorkbench(paste.Query);
         pasteResult.Ok.Should().BeTrue(string.Join("; ", pasteResult.Diagnostics));
-        pasteResult.AlsoMatchQuality.Should().BeTrue();
+        pasteResult.Slots.Single(s => s.SlotId == "weapon").AlsoMatchQuality.Should().BeTrue();
+        pasteResult.Slots.Single(s => s.SlotId == "offhand").AlsoMatchQuality.Should().BeFalse();
         pasteResult.Recompile(engine).Should().Be(paste.Query);
         var pasteState = new WorkbenchState();
         pasteResult.ApplyTo(pasteState);
-        pasteState.AlsoMatchQuality.Should().BeTrue();
+        pasteState.Global.AlsoMatchQuality.Should().BeFalse();
+        pasteState.CriteriaFor("weapon").AlsoMatchQuality.Should().BeTrue();
+        pasteState.CriteriaFor("offhand").AlsoMatchQuality.Should().BeFalse();
         pasteState.ActiveSlots().Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Reconstruction_RoundTripsQualityOnlySlots()
+    {
+        var engine = new EngineService();
+        var rc = new QueryReconstructionService(engine);
+        var slotQuery = engine.CompilePicks([], [], false, "Ring", alsoMatchQuality: true);
+        var slotResult = rc.ReconstructWorkbench(slotQuery.Query);
+        slotResult.Ok.Should().BeTrue(string.Join("; ", slotResult.Diagnostics));
+        slotResult.Mode.Should().Be("advanced");
+        slotResult.Slots.Should().ContainSingle().Which.AlsoMatchQuality.Should().BeTrue();
+        slotResult.Recompile(engine).Should().Be(slotQuery.Query);
+        var state = new WorkbenchState();
+        slotResult.ApplyTo(state);
+        state.CriteriaFor("ring1").AlsoMatchQuality.Should().BeTrue();
+        state.ActiveVariants().Should().Contain(v => v.SlotId == "ring1");
+
+        var paste = engine.Combine(
+        [
+            ("weapon", "Crossbow", (IEnumerable<WantedMod>)Array.Empty<WantedMod>(), false, true),
+            ("offhand", "TowerShield", (IEnumerable<WantedMod>)Array.Empty<WantedMod>(), false, true),
+        ], [], allowOverflow: true);
+        var pasteResult = rc.ReconstructWorkbench(paste.Query);
+        pasteResult.Ok.Should().BeTrue(string.Join("; ", pasteResult.Diagnostics));
+        pasteResult.Slots.Should().OnlyContain(s => s.AlsoMatchQuality);
+        pasteResult.Recompile(engine).Should().Be(paste.Query);
+
+        var mixed = engine.Combine(
+        [
+            ("weapon", "Crossbow", (IEnumerable<WantedMod>)new[] { new WantedMod("IncreasedLife6") }, false, false),
+            ("offhand", "TowerShield", (IEnumerable<WantedMod>)Array.Empty<WantedMod>(), false, true),
+        ], [], allowOverflow: true);
+        var mixedResult = rc.ReconstructWorkbench(mixed.Query);
+        mixedResult.Ok.Should().BeTrue(string.Join("; ", mixedResult.Diagnostics));
+        mixedResult.Slots.Single(s => s.SlotId == "weapon").AlsoMatchQuality.Should().BeFalse();
+        mixedResult.Slots.Single(s => s.SlotId == "offhand").AlsoMatchQuality.Should().BeTrue();
+        mixedResult.Recompile(engine).Should().Be(mixed.Query);
     }
 
     [Fact]
@@ -433,6 +612,25 @@ public class QualityTests
         var partial = blocks[0].TrimEnd('"') + "|lity:\" " + blocks[1];
         var recovered = rc.ReconstructWorkbench(partial);
         recovered.Ok.Should().BeFalse("Quality must be applied to every positive block");
+
+        var slotAll = engine.CompilePicks(
+            [new WantedMod("IncreasedLife6"), new WantedMod("Strength1")], [], true, "Ring");
+        var slotBlocks = slotAll.Query.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+        slotBlocks.Should().HaveCount(3);
+        var slotPartial = slotBlocks[0] + " " + slotBlocks[1].TrimEnd('"') + "|lity:\" " + slotBlocks[2];
+        rc.ReconstructWorkbench(slotPartial).Ok.Should().BeFalse();
+
+        var paste = engine.Combine(
+        [
+            ("weapon", "Crossbow", (IEnumerable<WantedMod>)new[]
+            {
+                new WantedMod("IncreasedLife6"), new WantedMod("Strength1"),
+            }, true, true),
+        ], [], allowOverflow: true);
+        paste.Query.Should().Contain("|lity:");
+        var first = paste.Query.IndexOf("|lity:", StringComparison.Ordinal);
+        var partialPaste = paste.Query.Remove(first, "|lity:".Length);
+        rc.ReconstructWorkbench(partialPaste).Ok.Should().BeFalse();
     }
 
     [Fact]
@@ -454,8 +652,18 @@ public class QualityTests
 
         var state = new WorkbenchState();
         recovered.ApplyTo(state);
-        state.AlsoMatchQuality.Should().BeTrue();
+        state.Global.AlsoMatchQuality.Should().BeTrue();
         state.Global.ClassScope.Included.Should().BeEquivalentTo(["Bow", "Crossbow"]);
+
+        var singleClass = engine.CompilePicks(
+            [new WantedMod("IncreasedLife6")], [], false, null,
+            classScope: new ClassScope { Included = ["Bow"] },
+            alsoMatchQuality: true);
+        var singleRecovered = rc.ReconstructWorkbench(singleClass.Query);
+        singleRecovered.Ok.Should().BeTrue(string.Join("; ", singleRecovered.Diagnostics));
+        singleRecovered.Mode.Should().Be("simple");
+        singleRecovered.ClassScope!.Included.Should().Equal("Bow");
+        singleRecovered.Recompile(engine).Should().Be(singleClass.Query);
     }
 
     [Fact]
@@ -473,6 +681,47 @@ public class QualityTests
         recovered.ClassScope.Should().NotBeNull();
         recovered.ClassScope!.Included.Should().NotContain("Bow");
         recovered.Recompile(engine).Should().Be(query.Query);
+    }
+
+    [Fact]
+    public void Poe1_QualityWorksInAllGearPerSlotAndReconstruction()
+    {
+        var engine = Poe1Engine();
+        engine.GameId.Should().Be("poe1");
+
+        var simple = engine.CompilePicks([], [], false, null, alsoMatchQuality: true);
+        simple.Query.Should().Be("\"lity:\"");
+        ItemMatcher.Match(simple.Query, ["Item Class: Body Armours", "Quality: +20%"], engine.Syntax)
+            .Match.Should().BeTrue();
+        ItemMatcher.Match(simple.Query, ["Item Class: Body Armours", "Rarity: Rare"], engine.Syntax)
+            .Match.Should().BeFalse();
+
+        var slot = engine.CompilePicks([], [], false, "Body Armour", alsoMatchQuality: true);
+        slot.Query.Should().Contain("\"lity:\"");
+        ItemMatcher.Match(slot.Query, ["Item Class: Body Armours", "Quality: +17%"], engine.Syntax)
+            .Match.Should().BeTrue();
+        ItemMatcher.Match(slot.Query, ["Item Class: Helmets", "Quality: +20%"], engine.Syntax)
+            .Match.Should().BeFalse();
+
+        var mod = engine.PlayableMods().First(m =>
+            m.Classes.Contains("Body Armour") && m.Source.Length == 0);
+        var withPick = engine.CompilePicks(
+            [new WantedMod(mod.Id)], [], false, "Body Armour", alsoMatchQuality: true);
+        ItemMatcher.Match(withPick.Query, ["Item Class: Body Armours", "Quality: +20%"], engine.Syntax)
+            .Match.Should().BeTrue();
+
+        var rc = new QueryReconstructionService(engine);
+        var simpleRecovered = rc.ReconstructWorkbench(simple.Query);
+        simpleRecovered.Ok.Should().BeTrue(string.Join("; ", simpleRecovered.Diagnostics));
+        simpleRecovered.AlsoMatchQuality.Should().BeTrue();
+        simpleRecovered.Recompile(engine).Should().Be(simple.Query);
+
+        var slotRecovered = rc.ReconstructWorkbench(slot.Query);
+        slotRecovered.Ok.Should().BeTrue(string.Join("; ", slotRecovered.Diagnostics));
+        slotRecovered.Mode.Should().Be("advanced");
+        slotRecovered.Slots.Should().ContainSingle()
+            .Which.AlsoMatchQuality.Should().BeTrue();
+        slotRecovered.Recompile(engine).Should().Be(slot.Query);
     }
 
     [Fact]
@@ -506,18 +755,20 @@ public class QualityTests
             .Which.Kind.Should().Be(GuideBranchKind.Property);
         direct.Workbench!.AlsoMatchQuality.Should().BeTrue();
         direct.Workbench.Slots.Should().ContainSingle()
-            .Which.Includes.Should().BeEmpty();
+            .Which.AlsoMatchQuality.Should().BeTrue();
+        direct.Workbench.Slots[0].Includes.Should().BeEmpty();
         direct.CompiledQuery.Should().Be("\"lity:\"");
 
         var mixed = guide.Import("maximum Life|lity:");
         mixed.Ok.Should().BeTrue(string.Join("; ", mixed.Warnings));
         mixed.Properties.Should().Be(1);
         mixed.Workbench!.AlsoMatchQuality.Should().BeTrue();
+        mixed.Workbench.Slots[0].AlsoMatchQuality.Should().BeTrue();
         mixed.Workbench.Slots[0].Includes.Should().NotBeEmpty();
         mixed.CompiledQuery.Should().Contain("lity:");
         var state = new WorkbenchState();
         mixed.Workbench.ApplyTo(state);
-        state.AlsoMatchQuality.Should().BeTrue();
+        state.Global.AlsoMatchQuality.Should().BeTrue();
         state.Global.Included.Should().NotBeEmpty();
     }
 }
