@@ -228,6 +228,16 @@ release. PoE1 is a separate game profile, not a retrofit of the PoE2 catalog.
 
 ## Recently completed
 
+- Browser support gate: .NET 11 needs final WebAssembly exception handling
+  (`exnref` / `try_table`) and fixed-width SIMD, raising the floor to
+  Chrome/Edge 137+, Firefox 131+, and Safari 18.4+. `js/boot.js` probes those
+  features before loading Blazor and shows a supported-browser/update panel
+  instead of a stuck loader; script load failures, runtime startup errors,
+  and a 60s boot timeout use the same fallback. The shell precaches the gate,
+  skips update registration after boot failure, and `sw.js` migrates pre-gate
+  cached shells with one immediate activating worker. Covered by
+  `tools/browser-support-check/run.mjs` and the offline unsupported-browser
+  case in `tools/pwa-check/run.mjs`.
 - Cross-term prefix/suffix factoring (STR-4): structured regex prefixes and
   value-bearing suffixes now factor at token boundaries. The 31–45 resistance
   state drops from 85 to 45 characters without changing its range or

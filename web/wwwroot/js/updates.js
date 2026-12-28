@@ -392,6 +392,9 @@
   }
 
   async function boot() {
+    // The browser capability gate skips the app (and this registration) when
+    // the .NET 11 WebAssembly runtime cannot start.
+    if (window.__poeBootBlocked) return;
     if (!state.current) {
       try {
         var response = await fetch("/build-info.json", { cache: "no-store" });
