@@ -218,6 +218,11 @@ query import did not change.
   ```
 
 - [ ] Confirm the counts in [`WORKPLAN.md`](WORKPLAN.md) match the run.
+- [ ] Confirm `BrowserSupportTests` matches the shipped .NET runtime: required
+  Wasm probes, runtime browser API preconditions, fallback panel, and the
+  documented browser minimums in `web/browser-support.json`. Any runtime drift
+  must update the boot gate, panel, docs, and browser checks together; verify
+  any new frontend CSS/JS/HTML API against that floor or bump the floor.
 - [ ] Update the docs that describe the change in the **same PR**: status and
   evidence in [`WORKPLAN.md`](WORKPLAN.md), acceptance notes in
   [`ACCEPTANCE.md`](ACCEPTANCE.md), and behavior notes in

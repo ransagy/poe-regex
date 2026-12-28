@@ -38,7 +38,7 @@ Each scenario uses a fresh browser profile. The check verifies:
 - runtime startup failure;
 - boot watchdog timeout.
 
-Every failure path must show the supported-browser panel (Chrome/Edge 137+,
-Firefox 131+, Safari 18.4+), hide the forge loader, expose the Reload button,
+Every failure path must show the supported-browser panel configured in
+`web/browser-support.json`, hide the forge loader, expose the Reload button,
 and leave the app unrendered. Capability failures must not request
 `_framework/blazor.webassembly*`.

@@ -65,15 +65,17 @@ from the page footer.
 
 The app runs on the .NET 11 Blazor WebAssembly runtime, which requires final
 WebAssembly exception handling (`exnref` / `try_table`) and fixed-width SIMD.
-The minimum browser versions are **Chrome / Edge 137+**, **Firefox 131+**, and
-**Safari 18.4+** on macOS, iOS, and iPadOS. Every browser on iPhone and iPad
-uses Safari's engine, so the OS must be 18.4 or newer; other Chromium-based
-browsers need an engine at least as new as Chrome 137. All HTML/CSS/JS features
-the shell uses (ES modules and import maps, `:has()`, container queries,
-`dvh`, service workers, the Clipboard API with fallback) are already covered by
-that floor, so there is no separate CSS/JS gate. Disabling SIMD or .NET
-exception handling does not restore older engines; that would require a
-separate runtime build (for example .NET 10).
+Supported browser minimums: **Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+**
+on desktop and mobile. Every browser on iPhone and iPad uses Safari's engine,
+so the OS must be 18.4 or newer; other Chromium-based browsers need an engine
+at least as new as Chrome 137. All HTML/CSS/JS features the shell uses (ES
+modules and import maps, `:has()`, container queries, `dvh`, service workers,
+`navigator.userActivation`, the Clipboard API with fallback) are already
+covered by that floor, so there is no separate CSS/JS gate. The one non-Wasm
+runtime precondition is a secure context (`crypto.subtle`); HTTPS production
+and localhost satisfy it. Disabling SIMD or .NET exception handling does not
+restore older engines; that would require a separate runtime build (for
+example .NET 10).
 
 `wwwroot/js/boot.js` runs before Blazor and checks baseline WebAssembly plus
 the same minimal SIMD and final-EH modules used by .NET 11's `dotnet.js`. On
@@ -85,6 +87,17 @@ overlay is still present after 60 seconds, the same panel shows startup
 troubleshooting. `updates.js` skips update registration after a boot failure,
 and `sw.js` includes `js/boot.js` in the offline shell and performs a one-time
 immediate activation for caches from shells that predate the gate.
+
+`web/browser-support.json` is the source of truth for the required feature
+probes, runtime API preconditions, browser minimums, and the docs that must
+list them. `BrowserSupportTests` in the existing web test suite reads the
+shipped `dotnet.js` / `dotnet.runtime.js` and fails if the runtime adds or
+changes a Wasm assertion or browser API precondition, if the boot probes drift
+from the runtime's own probe bytes, or if the fallback panel or docs stop
+matching the configured minimums. Frontend APIs are not feature-detected
+individually because they sit below that floor; when adding a CSS/JS/HTML API,
+verify it at the listed minimums or bump the floor here, in `boot.js`, the
+fallback panel, docs, and the browser-support check.
 
 The capability panel and offline shell are covered by
 [`tools/browser-support-check/run.mjs`](../tools/browser-support-check/run.mjs)
@@ -129,7 +142,7 @@ exclusions, custom text, and all-of.
 ## Test
 
 ```sh
-dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 165 unit tests
+dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 581 unit tests
 dotnet test PoeRegex.slnx                                       # whole repo
 ```
 

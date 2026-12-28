@@ -1,0 +1,67 @@
+{
+  "runtime": ".NET 11 Blazor WebAssembly",
+  "requiredFeatures": [
+    {
+      "id": "simd",
+      "runtimeProbe": "simd",
+      "runtimeOption": "wasmEnableSIMD",
+      "probeMethod": "validate",
+      "bootProbe": "SIMD_PROBE",
+      "bootLabel": "fixed-width SIMD"
+    },
+    {
+      "id": "exceptionsFinal",
+      "runtimeProbe": "exceptionsFinal",
+      "runtimeOption": "wasmEnableEH",
+      "probeMethod": "module",
+      "bootProbe": "EH_PROBE",
+      "bootLabel": "final exception handling (exnref/try_table)"
+    }
+  ],
+  "optionalRuntimeProbes": [
+    "relaxedSimd"
+  ],
+  "runtimePreconditions": [
+    "BigInt64Array API",
+    "URL API",
+    "WebSocket API",
+    "crypto.getRandomValues",
+    "crypto.subtle",
+    "fetch API",
+    "performance.now",
+    "process.exit",
+    "WASM exception handling",
+    "WASM SIMD"
+  ],
+  "browsers": [
+    {
+      "id": "chrome",
+      "name": "Chrome",
+      "version": "137",
+      "platforms": "Windows, macOS, Linux, Android"
+    },
+    {
+      "id": "edge",
+      "name": "Edge",
+      "version": "137",
+      "platforms": "Windows, macOS, Linux, Android"
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "version": "131",
+      "platforms": "Windows, macOS, Linux, Android"
+    },
+    {
+      "id": "safari",
+      "name": "Safari",
+      "version": "18.4",
+      "platforms": "macOS, iOS, iPadOS"
+    }
+  ],
+  "documentation": [
+    "web/README.md",
+    "docs/ACCEPTANCE.md",
+    "docs/WORKPLAN.md"
+  ]
+}
