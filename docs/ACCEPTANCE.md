@@ -26,7 +26,7 @@ counts and exact table are unchanged from 3.30.0.4:
   Class anchors are at least two characters, and `Gloves` uses `Gl`.
 - Import audit: every PoE1 catalog mod/class/display form maps back to its
   source mod (18,666 forms, 0 failures).
-- Tests: 156 core + 576 web + 57 data-build pass.
+- Tests: 156 core + 581 web + 57 data-build pass.
 - Compatibility: previous-release PoE1/PoE2 saved picks, share tokens, and
   query-string fixtures load; retired PoE1 ids are dropped with a notice and
   are never compiled as internal-id literals.
@@ -347,13 +347,13 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 576 web + 57 data-build. New coverage includes the
+- Tests: 156 core + 581 web + 57 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste
   reconstruction, the Home class menu, 1.0 shield/sword class metadata,
-  legacy Shield snapshot/class-scope migration, and the ExileData target-map
-  audit.
+  legacy Shield snapshot/class-scope migration, the ExileData target-map
+  audit, and browser-support requirement drift.
 - 1.0 known gaps: synthetic six-slot life builds now exceed 250 characters
   (the UI warns), and query import fails closed for a few new range forms that
   are not yet in the plain unfactored reverse table, including Thorns.
@@ -363,19 +363,26 @@ rerun it on a quiet host before treating it as a regression signal.
 - Manifest parses with no errors; Chrome reports no installability errors.
 - Browser capability gate: the .NET 11 Blazor WebAssembly runtime requires
   final WebAssembly exception handling (`exnref` / `try_table`) and
-  fixed-width SIMD — Chrome/Edge 137+, Firefox 131+, Safari 18.4+ (including
-  iOS/iPadOS Safari 18.4+, since all iOS browsers use WebKit). `js/boot.js`
-  probes baseline WebAssembly, SIMD, and final exception handling with the
-  runtime's own minimal modules before loading
+  fixed-width SIMD — Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+
+  (including iOS/iPadOS Safari 18.4+, since all iOS browsers use WebKit).
+  `js/boot.js` probes baseline WebAssembly, SIMD, and final exception handling
+  with the runtime's own minimal modules before loading
   `_framework/blazor.webassembly.js`. Unsupported browsers get a styled panel
   with the supported versions, update guidance, and a Reload button, and
   never request Blazor. Blazor script load failure, `Blazor.start()`
   rejection, `#blazor-error-ui`, and a 60s boot timeout show the same panel
   with startup troubleshooting. Other shell features (ES modules/import maps,
-  `:has()`, container queries, `dvh`, service workers, Clipboard API with
-  fallback) are covered by that browser floor and need no extra capability
-  gate. Disabling SIMD or .NET exception handling does not restore older
+  `:has()`, container queries, `dvh`, service workers, `navigator.userActivation`,
+  Clipboard API with fallback) are covered by that browser floor and need no
+  extra capability gate. The runtime's only other non-Wasm precondition is a
+  secure context for `crypto.subtle`, which HTTPS production and localhost
+  provide. Disabling SIMD or .NET exception handling does not restore older
   browsers; a separate runtime build would be required.
+- `BrowserSupportTests` in the existing `PoeRegex.Web.Tests` suite reads the
+  shipped `dotnet.js` / `dotnet.runtime.js` and `web/browser-support.json`; it
+  fails when a runtime upgrade changes WebAssembly options or browser API
+  preconditions, when boot probes drift from the runtime probes, or when the
+  fallback panel/docs stop matching the configured minimums.
 - Service worker activates and controls the page after a reload.
 - The cache is keyed by the build commit and contains the app shell,
   `_framework` assets, and the versioned `js/boot.js` gate.

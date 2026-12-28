@@ -32,6 +32,10 @@ const baseDebugPort = Number(args.debugPort ?? 9263);
 const host = args.host ?? 'browser-check.test';
 const chromeBin = args.chrome ?? process.env.CHROME_BIN ?? 'chromium';
 const url = `http://${host}:${port}/`;
+const support = JSON.parse(fs.readFileSync(
+  new URL('../../web/browser-support.json', import.meta.url), 'utf8'));
+const requiredBrowserLabels = support.browsers.map(
+  (browser) => `${browser.name} ${browser.version}`);
 
 if (!fs.existsSync(path.join(root, 'index.html'))) {
   console.error(`published site not found: ${root}/index.html`);
@@ -201,11 +205,9 @@ async function waitForFailure(page, reason, options = {}) {
     assert(state.blazor === 'undefined', `${page.name}: Blazor global was defined`);
   }
   assert(!state.app, `${page.name}: app rendered despite the fallback`);
-  assert(state.browsers.includes('Chrome 137') &&
-    state.browsers.includes('Edge 137') &&
-    state.browsers.includes('Firefox 131') &&
-    state.browsers.includes('Safari 18.4'),
-    `${page.name}: supported browser list is incomplete`);
+  for (const label of requiredBrowserLabels) {
+    assert(state.browsers.includes(label), `${page.name}: supported browser list is missing ${label}`);
+  }
   return state;
 }
 
