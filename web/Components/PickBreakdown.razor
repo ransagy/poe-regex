@@ -220,24 +220,56 @@
         var warningId = slot is null
             ? "quality-size-warning"
             : $"quality-size-warning-{scopeKey}";
-        <div class="bd-sec bd-quality @(Model.IsQualityHotFor(slot, variant) ? "hot" : "")" id="@rowId"
-             @onmouseenter="() => Model.HotQualityFor(slot, variant)" @onmouseleave="Model.Cool">
-            <div class="bd-head">
-                <span class="bd-name">Quality (any)</span><span class="bd-sub bd-quality-summary"> · @info.Summary</span>
-                @if (!ReadOnly)
+        var hot = Model.IsQualityHotFor(slot, variant);
+        if (slot is null)
+        {
+            <div class="bd-sec bd-quality @(hot ? "hot" : "")" id="@rowId"
+                 @onmouseenter="() => Model.HotQualityFor(slot, variant)" @onmouseleave="Model.Cool">
+                <div class="bd-head">
+                    <span class="bd-name">Quality (any)</span><span class="bd-sub bd-quality-summary"> · @info.Summary</span>
+                    @if (!ReadOnly)
+                    {
+                        <button type="button" class="bd-x" id="@removeId"
+                                title="Stop matching quality items"
+                                aria-label="Stop matching quality items"
+                                @onclick="() => State.SetAlsoMatchQuality(slot, false, variant)">×</button>
+                    }
+                </div>
+                <p class="bd-note">Exclusions still apply to quality items.</p>
+                @if (Model.QualityWarning is { } warning)
                 {
-                    <button type="button" class="bd-x" id="@removeId"
-                            title="Stop matching quality items"
-                            aria-label="Stop matching quality items"
-                            @onclick="() => State.SetAlsoMatchQuality(slot, false, variant)">×</button>
+                    <p class="bd-warn" id="@warningId">@warning</p>
                 }
             </div>
-            <p class="bd-note">Exclusions still apply to quality items.</p>
-            @if (Model.QualityWarning is { } warning)
-            {
-                <p class="bd-warn" id="@warningId">@warning</p>
-            }
-        </div>
+        }
+        else
+        {
+            @* Keep per-slot Quality visually attached to its slot block:
+               same list indentation/row rhythm as picks, no nested section. *@
+            <ul class="bd-list">
+                <li class="bd-row bd-quality-row bd-quality @(ReadOnly ? "ro" : "") @(hot ? "hot" : "")"
+                    id="@rowId"
+                    @onmouseenter="() => Model.HotQualityFor(slot, variant)" @onmouseleave="Model.Cool">
+                    <span class="bd-what">
+                        <span class="bd-label">
+                            <span class="bd-text">Quality (any) · @info.Summary</span>
+                        </span>
+                        <span class="bd-detail bd-note">Exclusions still apply to quality items.</span>
+                        @if (Model.QualityWarning is { } warning)
+                        {
+                            <span class="bd-detail bd-warn" id="@warningId">@warning</span>
+                        }
+                    </span>
+                    @if (!ReadOnly)
+                    {
+                        <button type="button" class="bd-x" id="@removeId"
+                                title="Stop matching quality items"
+                                aria-label="Stop matching quality items"
+                                @onclick="() => State.SetAlsoMatchQuality(slot, false, variant)">×</button>
+                    }
+                </li>
+            </ul>
+        }
     };
 
     private RenderFragment PickList(

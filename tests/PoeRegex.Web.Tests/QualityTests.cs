@@ -393,6 +393,12 @@ public class QualityTests
         row.TextContent.Should().Contain("Quality (any) · +6 chars × 1 block = +6");
         row.QuerySelector(".bd-note")!.TextContent.Trim()
             .Should().Be("Exclusions still apply to quality items.");
+        row.ClassList.Should().NotContain("bd-sec");
+        row.ParentElement!.TagName.Should().Be("UL");
+        var slotSection = cut.FindAll(".bd-sec")
+            .Single(s => s.QuerySelector("#quality-row-weapon") is not null);
+        slotSection.TextContent.Should().Contain("Weapon · Crossbows");
+        slotSection.ClassList.Should().NotContain("bd-quality");
         cut.FindAll("#quality-row-offhand").Should().BeEmpty();
 
         cut.Find("#quality-remove-weapon").Click();
