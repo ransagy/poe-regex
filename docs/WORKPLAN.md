@@ -228,6 +228,13 @@ release. PoE1 is a separate game profile, not a retrofit of the PoE2 catalog.
 
 ## Recently completed
 
+- Quality OR filter: global **Item properties → Also match Quality** toggle in
+  both workbench modes appends `|lity:` to every positive block, keeps
+  exclusions active, and round-trips through snapshot v9, query import, and
+  guide import. `Your picks` shows the exact cost/removal row and exclusion
+  note with near/over-limit warning; quality-only is `"lity:"`. Quality lines
+  are modeled in the exact-table corpus/proof (Focus multi-line `ty` false
+  positive removed; PoE2 table/proof/status regenerated, 4,705/4,705 proven).
 - Browser support gate: .NET 11 needs final WebAssembly exception handling
   (`exnref` / `try_table`) and fixed-width SIMD, raising the floor to
   Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+. `js/boot.js` probes

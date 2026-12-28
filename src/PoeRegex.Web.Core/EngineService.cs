@@ -366,14 +366,15 @@ public sealed class EngineService
         IEnumerable<string>? keywords = null,
         bool allowOverflow = false,
         IEnumerable<IEnumerable<ModifierRequirement>>? requiredGroups = null,
-        ClassScope? classScope = null)
+        ClassScope? classScope = null,
+        bool alsoMatchQuality = false)
     {
         var included = includes.ToList();
         var excluded = excludes.ToList();
         var keywordList = keywords?.ToList() ?? [];
         var groups = requiredGroups?
             .Select(g => (IReadOnlyList<ModifierRequirement>)g.ToList()).ToList() ?? [];
-        var key = CompileKey(included, excluded, keywordList, groups, itemClass, allowOverflow, classScope);
+        var key = CompileKey(included, excluded, keywordList, groups, itemClass, allowOverflow, classScope, alsoMatchQuality);
         return _compileCache.GetOrAdd(
             key,
             _ => new Lazy<CompileResult>(() => _compiler.Compile(new QuerySpecification
@@ -384,6 +385,7 @@ public sealed class EngineService
                 RequiredGroups = groups,
                 ExcludedModifiers = excluded,
                 Keywords = keywordList,
+                AlsoMatchQuality = alsoMatchQuality,
                 AllowOverflow = allowOverflow,
             }))).Value;
     }
@@ -395,9 +397,11 @@ public sealed class EngineService
         IReadOnlyList<IReadOnlyList<ModifierRequirement>> requiredGroups,
         string? itemClass,
         bool allowOverflow,
-        ClassScope? classScope) =>
+        ClassScope? classScope,
+        bool alsoMatchQuality) =>
         (itemClass is null ? "\0" : "\u0001" + itemClass) + "\u0001" +
         (allowOverflow ? "1" : "0") + "\u0001" +
+        (alsoMatchQuality ? "1" : "0") + "\u0001" +
         string.Join("\u0003", includes.Select(RequirementKey)) + "\u0004" +
         string.Join("\u0003", excludes.Select(RequirementKey)) + "\u0004" +
         string.Join("\u0003", keywords) + "\u0004" +
@@ -431,7 +435,8 @@ public sealed class EngineService
     /// <summary>Compiles picks the way a slot asks for them: one any-of block, or one block per pick when every pick is required.</summary>
     public CompileResult CompilePicks(
         IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
-        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null) =>
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null,
+        bool alsoMatchQuality = false) =>
         Compile(
             matchAll ? [] : picks.SelectMany(m => m.Requirements()),
             excludes.Select(ExclusionRequirement),
@@ -439,7 +444,8 @@ public sealed class EngineService
             keywords: externalIncludes,
             allowOverflow: true,
             requiredGroups: matchAll ? picks.Select(m => m.Requirements()) : null,
-            classScope: classScope);
+            classScope: classScope,
+            alsoMatchQuality: alsoMatchQuality);
 
     /// <summary>
     /// Workbench exclusions are usually catalog mod ids, but a guide import can
@@ -892,22 +898,24 @@ public sealed class EngineService
         IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes)> slots,
         IEnumerable<string> excludes,
         bool allowOverflow = false,
-        IEnumerable<string>? externalIncludes = null) =>
+        IEnumerable<string>? externalIncludes = null,
+        bool alsoMatchQuality = false) =>
         Combine(slots.Select(s => (s.Label, s.ClassId, s.Includes, false)),
-            excludes, allowOverflow, externalIncludes);
+            excludes, allowOverflow, externalIncludes, alsoMatchQuality);
 
     /// <summary>As above; a MatchAll slot requires every pick, each as its own group.</summary>
     public MultiPasteResult Combine(
         IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes, bool MatchAll)> slots,
         IEnumerable<string> excludes,
         bool allowOverflow = false,
-        IEnumerable<string>? externalIncludes = null)
+        IEnumerable<string>? externalIncludes = null,
+        bool alsoMatchQuality = false)
     {
         var slotList = slots.Select(s => (
             s.Label, s.ClassId, Includes: s.Includes.ToList(), s.MatchAll)).ToList();
         var excluded = excludes.ToList();
         var keywords = externalIncludes?.ToList() ?? [];
-        var key = CombineKey(slotList, excluded, keywords, allowOverflow);
+        var key = CombineKey(slotList, excluded, keywords, allowOverflow, alsoMatchQuality);
         return _combineCache.GetOrAdd(
             key,
             _ => new Lazy<MultiPasteResult>(() => _pasteComposer.Compose(
@@ -921,15 +929,18 @@ public sealed class EngineService
                         s.Label)).ToList(),
                 excluded.Select(ExclusionRequirement),
                 allowOverflow,
-                keywords))).Value;
+                keywords,
+                alsoMatchQuality))).Value;
     }
 
     private static string CombineKey(
         IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slots,
         IReadOnlyList<string> excludes,
         IReadOnlyList<string> keywords,
-        bool allowOverflow) =>
+        bool allowOverflow,
+        bool alsoMatchQuality) =>
         (allowOverflow ? "1" : "0") + "\u0001" +
+        (alsoMatchQuality ? "1" : "0") + "\u0001" +
         string.Join("\u0004", slots.Select(slot =>
             slot.Label + "\u0002" + slot.ClassId + "\u0002" + (slot.MatchAll ? "1" : "0") +
             "\u0002" + string.Join("\u0003", slot.Includes.Select(PickKey)))) +

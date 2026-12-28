@@ -80,18 +80,12 @@ internal static class ExactSearchSolver
 
         var targets = scope.Targets(pattern);
         if (targets.Count == 0) return null;
-        // Multi-line mod text is matched line-by-line in game, so a single
-        // quoted term cannot be strict against the whole text. Search only for
-        // a target match and leave the foreign check to the line-local runtime.
-        var multiLine = pattern.Contains('\n');
-        var foreignEntries = multiLine
-            ? []
-            : scope.ForeignLines(pattern)
-                .GroupBy(x => x.Real, StringComparer.Ordinal)
-                .Select(g => (Raw: g.Key, Pattern: g.First().Pattern))
-                .ToList();
+        var foreignEntries = scope.ForeignLines(pattern)
+            .GroupBy(x => x.Real, StringComparer.Ordinal)
+            .Select(g => (Raw: g.Key, Pattern: g.First().Pattern))
+            .ToList();
         var foreign = foreignEntries.Select(x => x.Raw).ToList();
-        if (foreign.Count == 0 && !multiLine) return null;
+        if (foreign.Count == 0) return null;
         var patternByLine = foreignEntries
             .GroupBy(x => x.Raw, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().Pattern, StringComparer.Ordinal);
@@ -199,6 +193,7 @@ internal static class ExactSearchSolver
     {
         var alphabet = targets
             .SelectMany(x => x.ToLowerInvariant())
+            .Where(c => !char.IsControl(c))
             .Distinct()
             .OrderBy(x => x)
             .ToArray();
@@ -433,7 +428,13 @@ internal static class ExactSearchSolver
             var line = lines[i];
             ClearLine(next, line);
             for (var pos = 0; pos < line.Length; pos++)
-                if (GetBit(bits, line, pos)) SetBit(next, line, pos + 1);
+            {
+                if (!GetBit(bits, line, pos)) continue;
+                // .NET regex `.` does not match a newline; target strings keep
+                // a multi-line mod's line break, so a dot must not cross it.
+                if (line.Text[pos] == '\n') continue;
+                SetBit(next, line, pos + 1);
+            }
             if (i < targetCount && !HasAny(next, line)) return null;
         }
         return next;
@@ -446,10 +447,15 @@ internal static class ExactSearchSolver
         {
             var line = lines[i];
             ClearLine(next, line);
-            var first = FirstBit(bits, line);
-            if (first < 0) continue;
-            var start = plus ? first + 1 : first;
-            SetRange(next, line, start, line.Length);
+            for (var pos = 0; pos <= line.Length; pos++)
+            {
+                if (!GetBit(bits, line, pos)) continue;
+                if (plus && (pos >= line.Length || line.Text[pos] == '\n')) continue;
+                var start = plus ? pos + 1 : pos;
+                var end = line.Text.IndexOf('\n', start);
+                if (end < 0) end = line.Length;
+                SetRange(next, line, start, end);
+            }
             if (i < targetCount && !HasAny(next, line)) return null;
         }
         return next;

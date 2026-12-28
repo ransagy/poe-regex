@@ -180,6 +180,13 @@ public sealed class WorkbenchState
     /// </summary>
     public List<string> ExternalIncludes { get; } = [];
 
+    /// <summary>
+    /// Adds the Quality property as another OR alternative in every positive
+    /// search block. It is global (not tied to a slot) and applies in both
+    /// modes; negative blocks still apply.
+    /// </summary>
+    public bool AlsoMatchQuality { get; private set; }
+
     /// <summary>Backpack lab test items (imported or freeform).</summary>
     public List<TestItem> TestItems { get; } = [];
 
@@ -270,6 +277,13 @@ public sealed class WorkbenchState
         Notify();
     }
 
+    public void SetAlsoMatchQuality(bool value)
+    {
+        if (AlsoMatchQuality == value) return;
+        AlsoMatchQuality = value;
+        Notify();
+    }
+
     public void SelectSlot(string slotId)
     {
         if (GearSlot.ById(slotId) is null)
@@ -304,6 +318,7 @@ public sealed class WorkbenchState
 
     /// <summary>True when the workbench has anything worth saving/sharing.</summary>
     public bool HasAnyPicks() =>
+        AlsoMatchQuality ||
         Global.Included.Count + Global.Excluded.Count +
         Global.ClassScope.Included.Count + Global.ClassScope.Excluded.Count +
         ExternalIncludes.Count > 0 || TotalPickCount() > 0;
@@ -627,7 +642,11 @@ public sealed class WorkbenchState
         c.Included.Clear();
         c.Excluded.Clear();
         c.MatchAll = false;
-        if (slot is null) ExternalIncludes.Clear();
+        if (slot is null)
+        {
+            ExternalIncludes.Clear();
+            AlsoMatchQuality = false;
+        }
         Notify();
     }
 
@@ -740,6 +759,7 @@ public sealed class WorkbenchState
         Global.ClassScope.Clear();
         Global.MatchAll = false;
         ExternalIncludes.Clear();
+        AlsoMatchQuality = false;
         TestItems.Clear();
         SelectedItemId = null;
         Notify();

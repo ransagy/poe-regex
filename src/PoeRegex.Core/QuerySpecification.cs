@@ -44,6 +44,13 @@ public sealed record QuerySpecification
     /// <summary>Custom keywords (e.g. "ilvl:60").</summary>
     public IReadOnlyList<string> Keywords { get; init; } = [];
 
+    /// <summary>
+    /// When true, every positive block gets the Quality property as another
+    /// OR alternative, so the query matches normal results OR any item with
+    /// a Quality line. Negative blocks remain in force.
+    /// </summary>
+    public bool AlsoMatchQuality { get; init; }
+
     /// <summary>When true, a query that exceeds the character limit is returned best-effort with a diagnostic.</summary>
     public bool AllowOverflow { get; init; }
 

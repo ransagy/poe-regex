@@ -70,12 +70,10 @@ public class StrictTableTests
                 failures.Add($"{name}: misses target for '{fragment}'");
 
             // Multi-line mod text is matched line-by-line in game; a single
-            // quoted term cannot be strict against the whole text.
-            var foreign = pattern.Contains('\n')
-                ? []
-                : lines.Where(x => x.Pattern != pattern)
-                    .Select(x => x.Real)
-                    .Concat(safety.Where(x => x.Pattern != pattern).Select(x => x.Raw));
+            // quoted term still must not match another line on the item.
+            var foreign = lines.Where(x => x.Pattern != pattern)
+                .Select(x => x.Real)
+                .Concat(safety.Where(x => x.Pattern != pattern).Select(x => x.Raw));
             foreach (var line in foreign)
             {
                 if (!regex.IsMatch(line)) continue;

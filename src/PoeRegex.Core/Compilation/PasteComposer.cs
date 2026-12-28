@@ -76,7 +76,8 @@ public sealed class PasteComposer
         IReadOnlyList<PasteSlotCriterion> slots,
         IEnumerable<ModifierRequirement> excluded,
         bool allowOverflow = false,
-        IEnumerable<string>? keywords = null)
+        IEnumerable<string>? keywords = null,
+        bool alsoMatchQuality = false)
     {
         var diagnostics = new List<CompilerDiagnostic>();
         var mergedToAnyClasses = new List<string>();
@@ -127,16 +128,21 @@ public sealed class PasteComposer
 
         // A single class needs no grouping, so keep the same compact
         // `": <anchor>"` form as the single-slot compiler.
-        var anchorInner = scope.Count == 1
-            ? ": " + ClassAlternation.Build(_corpus, scope)
-            : ": (" + ClassAlternation.Build(_corpus, scope) + ")";
-        var anchorDiag = _corpus.Syntax.ValidateFragment(anchorInner);
-        if (anchorDiag is not null) diagnostics.Add(anchorDiag);
-        ValidateAnchor(anchorInner, scope, diagnostics);
+        var anchorInner = scope.Count == 0
+            ? ""
+            : scope.Count == 1
+                ? ": " + ClassAlternation.Build(_corpus, scope)
+                : ": (" + ClassAlternation.Build(_corpus, scope) + ")";
+        if (scope.Count > 0)
+        {
+            var anchorDiag = _corpus.Syntax.ValidateFragment(anchorInner);
+            if (anchorDiag is not null) diagnostics.Add(anchorDiag);
+            ValidateAnchor(anchorInner, scope, diagnostics);
+        }
 
         var plans = BuildGroupPlans(merged);
         var baseBuild = BuildPlan(
-            plans, scope, anchorInner, excluded, keywords, _validateRecall);
+            plans, scope, anchorInner, excluded, keywords, _validateRecall, alsoMatchQuality);
         var best = baseBuild;
         IReadOnlyList<GroupPlan>? bestPlans = null;
         // Budget relief only: under-budget queries keep their exact
@@ -151,7 +157,7 @@ public sealed class PasteComposer
             {
                 var built = BuildPlan(
                     candidate, scope, anchorInner, excluded, keywords,
-                    validateRecall: false);
+                    validateRecall: false, alsoMatchQuality);
                 if (built.Unresolved <= best.Unresolved &&
                     (built.ShapeErrors < best.ShapeErrors ||
                      (built.ShapeErrors == best.ShapeErrors &&
@@ -166,7 +172,8 @@ public sealed class PasteComposer
         var result = bestPlans is null
             ? baseBuild
             : BuildPlan(
-                bestPlans, scope, anchorInner, excluded, keywords, _validateRecall);
+                bestPlans, scope, anchorInner, excluded, keywords, _validateRecall,
+                alsoMatchQuality);
         diagnostics.AddRange(result.Diagnostics);
         var limit = QuerySyntax.MaxCharacterLimit;
         if (result.Query.Length > limit && !allowOverflow)
@@ -176,7 +183,9 @@ public sealed class PasteComposer
             Query = result.Query,
             Length = result.Query.Length,
             Limit = limit,
-            Anchor = anchorInner,
+            Anchor = alsoMatchQuality && anchorInner.Length > 0
+                ? ItemPropertyTerms.AddQualityAlternative(anchorInner)
+                : anchorInner,
             Groups = result.Groups,
             Diagnostics = diagnostics,
             MergedToAnyClasses = mergedToAnyClasses,
@@ -221,12 +230,22 @@ public sealed class PasteComposer
         string anchorInner,
         IEnumerable<ModifierRequirement> excluded,
         IEnumerable<string>? keywords,
-        bool validateRecall)
+        bool validateRecall,
+        bool alsoMatchQuality)
     {
         var diagnostics = new List<CompilerDiagnostic>();
         var groups = new List<PasteGroup>();
         var unresolved = 0;
-        var blocks = new List<string> { _corpus.Syntax.Quote(anchorInner) };
+        var blocks = new List<string>();
+        var hasPositive = false;
+        if (scope.Count > 0)
+        {
+            var anchorToken = alsoMatchQuality
+                ? ItemPropertyTerms.AddQualityAlternative(anchorInner)
+                : anchorInner;
+            blocks.Add(_corpus.Syntax.Quote(anchorToken));
+            hasPositive = true;
+        }
         foreach (var plan in plans)
         {
             var required = plan.MatchAll
@@ -268,8 +287,12 @@ public sealed class PasteComposer
                     : string.Join("|", terms);
                 var tokenDiag = _corpus.Syntax.ValidateFragment(token);
                 if (tokenDiag is not null) diagnostics.Add(tokenDiag);
-                groups.Add(new PasteGroup(plan.Label, plan.Targets, token));
-                blocks.Add(_corpus.Syntax.Quote(token));
+                var emitted = alsoMatchQuality
+                    ? ItemPropertyTerms.AddQualityAlternative(token)
+                    : token;
+                groups.Add(new PasteGroup(plan.Label, plan.Targets, emitted));
+                blocks.Add(_corpus.Syntax.Quote(emitted));
+                hasPositive = true;
                 if (validateRecall)
                     ValidateGroupRecall(
                         token, plan.Targets,
@@ -299,8 +322,14 @@ public sealed class PasteComposer
             if (keyword.Length == 0) continue;
             var diagnostic = _corpus.Syntax.ValidateFragment(keyword);
             if (diagnostic is not null) diagnostics.Add(diagnostic);
-            blocks.Add(_corpus.Syntax.Quote(keyword));
+            var emitted = alsoMatchQuality
+                ? ItemPropertyTerms.AddQualityAlternative(keyword)
+                : keyword;
+            blocks.Add(_corpus.Syntax.Quote(emitted));
+            hasPositive = true;
         }
+        if (alsoMatchQuality && !hasPositive)
+            blocks.Add(_corpus.Syntax.Quote(ItemPropertyTerms.Quality));
 
         var query = string.Join(" ", blocks);
         var shapeErrors = 0;

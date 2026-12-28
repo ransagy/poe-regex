@@ -113,6 +113,26 @@ public class WorkbenchStateTests
     }
 
     [Fact]
+    public void Snapshot_RoundTrips_AlsoMatchQuality()
+    {
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.AddInclude("helmet", "IncreasedLife6");
+        state.SetAlsoMatchQuality(true);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            WorkbenchSnapshot.Capture(state), WebJsonContext.Default.WorkbenchSnapshot);
+        json.Should().Contain("\"AlsoMatchQuality\":true");
+        var back = System.Text.Json.JsonSerializer.Deserialize(
+            json, WebJsonContext.Default.WorkbenchSnapshot)!;
+        var restored = new WorkbenchState();
+        WorkbenchSnapshot.Restore(restored, back);
+        restored.AlsoMatchQuality.Should().BeTrue();
+        restored.ActiveSlots().Should().Equal(["helmet"]);
+        restored.AlsoMatchQuality.Should().BeTrue("restoring picks keeps the global property flag");
+    }
+
+    [Fact]
     public void Snapshot_Restore_DropsUnknowns()
     {
         var state = new WorkbenchState();

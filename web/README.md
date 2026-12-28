@@ -137,12 +137,37 @@ never count in the rules.
 
 Current guide limits: class/rarity/base filters are preserved as custom text
 but not mapped to slots yet. App-string import covers multi-class pastes,
-exclusions, custom text, and all-of.
+exclusions, custom text, all-of, and the Also match Quality property. Both
+`lity:` and the `Quality:` alias are recognized as that property (not an
+unknown keyword or mod family), so the toggle round-trips to the canonical
+`lity:` form; a query that adds Quality to only some positive blocks fails
+closed. In guide mode a `Quality:`/`lity:` branch becomes the property
+toggle and is reported as a property branch.
+
+## Also match Quality
+
+The picker scope area has a global **Item properties → Also match Quality**
+toggle, available in both **All gear** and **Per slot** modes. It is stored
+in workbench snapshots as schema v9 (old snapshots default to off; older
+clients reject v9 rather than silently dropping the flag). Enabling it
+appends `|lity:` to every positive quoted block — class anchor, pick or
+all-of group, and positive external includes — so the query means normal
+matches OR any item with a Quality line. An excluded-only class scope uses
+its positive complement plus `|lity:`; a quality-only query is `"lity:"`.
+Exclusions stay `"!term"` blocks, so they still filter quality items.
+
+The toggle can be removed from its **Your picks** row, which shows the
+character cost (for example `Quality (any) · +6 chars × 3 blocks = +18`),
+the visible note `Exclusions still apply to quality items.`, and a concise
+warning near or over the 250-character limit. `lity:` is the shortest
+property-specific fragment that matches Quality lines and no other modeled
+item text; the exact table/proof regenerated with Quality lines in the
+modeled corpus (see [`docs/EXACT-TABLE.md`](../docs/EXACT-TABLE.md)).
 
 ## Test
 
 ```sh
-dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 581 unit tests
+dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 601 unit tests
 dotnet test PoeRegex.slnx                                       # whole repo
 ```
 
@@ -359,7 +384,10 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   any of there and the section says so. "None of" lists exclusions (each its
   own `"!…"` block; in advanced they apply to every slot, and `All gear`
   exclusions carry over). Identical exclusion fragments collapse to one
-  block; a search cannot be both included and excluded. Mods/tiers that
+  block; a search cannot be both included and excluded. With **Also match
+  Quality** on, every positive block shows its `|lity:` alternative and the
+  ruler adds a quality segment; the Quality row reports its added character
+  cost and stays removable in both modes. Mods/tiers that
   compile to the same query share one selection: the active one carries the
   chip, the others stay visible as `covered` with a `⇄` switch button. Picks
   that cover more than one numeric value take `min` and `max` values; an

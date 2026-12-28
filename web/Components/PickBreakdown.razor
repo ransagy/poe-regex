@@ -107,6 +107,27 @@
             </div>
         }
     }
+    @if (State.AlsoMatchQuality)
+    {
+        <div class="bd-sec bd-quality @(Model.IsQualityHot ? "hot" : "")" id="quality-row"
+             @onmouseenter="Model.HotQuality" @onmouseleave="Model.Cool">
+            <div class="bd-head">
+                <span class="bd-name">Quality (any)</span><span class="bd-sub bd-quality-summary"> · @Model.QualitySummary</span>
+                @if (!ReadOnly)
+                {
+                    <button type="button" class="bd-x" id="quality-remove"
+                            title="Stop matching quality items"
+                            aria-label="Stop matching quality items"
+                            @onclick="() => State.SetAlsoMatchQuality(false)">×</button>
+                }
+            </div>
+            <p class="bd-note">Exclusions still apply to quality items.</p>
+            @if (Model.QualityWarning is { } warning)
+            {
+                <p class="bd-warn" id="quality-size-warning">@warning</p>
+            }
+        </div>
+    }
     @if (State.ExternalIncludes.Count > 0 || ImportedAnyOf().Count > 0 ||
          ImportedExclusions().Count > 0)
     {
@@ -179,9 +200,11 @@
     }
 
     private bool HasPicks => State.Mode == "advanced"
-        ? State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0 ||
+        ? State.AlsoMatchQuality || State.ActiveVariants().Count > 0 ||
+          State.ExternalIncludes.Count > 0 ||
           ImportedAnyOf().Count > 0 || ImportedExclusions().Count > 0
-        : State.Global.Included.Count + State.Global.Excluded.Count > 0 ||
+        : State.AlsoMatchQuality ||
+          State.Global.Included.Count + State.Global.Excluded.Count > 0 ||
           !State.Global.ClassScope.IsEmpty;
 
     protected override void OnParametersSet()

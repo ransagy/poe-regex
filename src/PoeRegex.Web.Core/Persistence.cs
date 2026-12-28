@@ -20,11 +20,13 @@ public sealed record WorkbenchSnapshot(
     List<string>? ExternalIncludes = null,
     string Game = "poe2",
     Dictionary<string, List<SlotCriteria>>? SlotVariants = null,
-    Dictionary<string, int>? ActiveVariants = null)
+    Dictionary<string, int>? ActiveVariants = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    bool AlsoMatchQuality = false)
 {
-    // v8 adds per-class slot variants. Older clients reject v8 rather than
-    // silently loading only the active variant; v7 and older still load here.
-    public const int CurrentVersion = 8;
+    // v9 adds the global Quality OR flag. Older clients reject v9 rather than
+    // silently dropping it; v8 and older still load here with Quality off.
+    public const int CurrentVersion = 9;
 
     public static WorkbenchSnapshot Capture(WorkbenchState state, string game = "poe2")
     {
@@ -46,7 +48,8 @@ public sealed record WorkbenchSnapshot(
                 .ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal),
             state.SlotVariants.Where(kv => kv.Value.Count > 0)
                 .OrderBy(kv => RankOf(rank, kv.Key))
-                .ToDictionary(kv => kv.Key, kv => state.ActiveVariantIndex(kv.Key), StringComparer.Ordinal));
+                .ToDictionary(kv => kv.Key, kv => state.ActiveVariantIndex(kv.Key), StringComparer.Ordinal),
+            state.AlsoMatchQuality);
     }
 
     private static Dictionary<string, int> SlotRank() =>
@@ -250,6 +253,7 @@ public sealed record WorkbenchSnapshot(
         state.ExternalIncludes.Clear();
         state.ExternalIncludes.AddRange(
             (snap.ExternalIncludes ?? []).Where(e => e.Length > 0).Distinct(StringComparer.Ordinal));
+        state.SetAlsoMatchQuality(snap.AlsoMatchQuality);
         if (!items) return;
         state.TestItems.Clear();
         if (snap.TestItems is null) return;

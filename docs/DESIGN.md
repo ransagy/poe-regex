@@ -166,6 +166,12 @@ outer loop. It runs at data-build time, never in the browser.
   and quoted keyword blocks, joined by spaces. Spaces inside a quote are
   literal; unquoted whitespace separates ANDed blocks. A tier range is one
   combined fragment (family text plus value class), never a separate term.
+  With the global Also match Quality property enabled, every positive quoted
+  block gets `|lity:` appended (including the anchor, each pick/all-of group,
+  and positive external terms), so normal matches OR any item with a Quality
+  line; exclusions remain negative blocks, a quality-only query is `"lity:"`,
+  and an excluded-only class scope switches to its positive complement plus
+  `|lity:`.
 - **Exactness:** the table is the only source of stat fragments. Each entry
   was proven shortest for its scope under G1 against the modeled corpus and
   safety fixtures.
