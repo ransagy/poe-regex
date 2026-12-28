@@ -361,11 +361,32 @@ rerun it on a quiet host before treating it as a regression signal.
 ## PWA
 
 - Manifest parses with no errors; Chrome reports no installability errors.
+- Browser capability gate: the .NET 11 Blazor WebAssembly runtime requires
+  final WebAssembly exception handling (`exnref` / `try_table`) and
+  fixed-width SIMD — Chrome/Edge 137+, Firefox 131+, Safari 18.4+ (including
+  iOS/iPadOS Safari 18.4+, since all iOS browsers use WebKit). `js/boot.js`
+  probes baseline WebAssembly, SIMD, and final exception handling with the
+  runtime's own minimal modules before loading
+  `_framework/blazor.webassembly.js`. Unsupported browsers get a styled panel
+  with the supported versions, update guidance, and a Reload button, and
+  never request Blazor. Blazor script load failure, `Blazor.start()`
+  rejection, `#blazor-error-ui`, and a 60s boot timeout show the same panel
+  with startup troubleshooting. Other shell features (ES modules/import maps,
+  `:has()`, container queries, `dvh`, service workers, Clipboard API with
+  fallback) are covered by that browser floor and need no extra capability
+  gate. Disabling SIMD or .NET exception handling does not restore older
+  browsers; a separate runtime build would be required.
 - Service worker activates and controls the page after a reload.
-- The cache is keyed by the build commit and contains the app shell plus
-  `_framework` assets.
+- The cache is keyed by the build commit and contains the app shell,
+  `_framework` assets, and the versioned `js/boot.js` gate.
 - After one online load, a reload with the network offline boots the app and
-  restores the workbench.
+  restores the workbench. A simulated unsupported engine (missing final EH)
+  also gets the capability panel offline without requesting Blazor.
+  `updates.js` skips update registration after a boot failure.
+- A recovery worker activates and claims immediately when it finds a cached
+  redirected `index.html` or a pre-gate shell whose `index.html` lacks
+  `js/boot.js` (older shells requested Blazor unconditionally and could
+  strand unsupported browsers). Normal updates keep the waiting-worker flow.
 - A new build installs a waiting worker; it does not claim or reload open
   tabs. A non-blocking toast offers Update now/Later, and Options adds Check
   and an Ask/Automatic update setting. Update now skips waiting, reloads once,
@@ -412,18 +433,32 @@ rerun it on a quiet host before treating it as a regression signal.
   uses the normal site icon. Firefox Android uses the manifest icons for
   “Add to home screen.”
 
+Check the capability gate and startup fallback with
+[`tools/browser-support-check/run.mjs`](../tools/browser-support-check/run.mjs).
+It covers supported boot plus missing final EH, missing SIMD, unavailable
+WebAssembly, script load failure, runtime startup failure, and boot timeout in
+fresh profiles:
+
+```sh
+node tools/browser-support-check/run.mjs --root out/web/wwwroot
+```
+
 Check the offline shell with [`tools/pwa-check/run.mjs`](../tools/pwa-check/run.mjs):
 
 ```sh
 node tools/pwa-check/run.mjs --root /tmp/webpwa/wwwroot
 ```
 
+It also asserts the cache contains `/js/boot.js` and the offline unsupported
+browser fallback renders without requesting Blazor.
+
 Check the update lifecycle with
 [`tools/pwa-update-check/run.mjs`](../tools/pwa-update-check/run.mjs). It
 serves the published build as A, simulates B by changing `build-info.json`,
 `sw.js`, `precache-manifest.json`, and `index.html`, and runs manual,
-automatic-idle, shared-link, focus/pageshow, BroadcastChannel, two-tab, and
-redirected-`/index.html` scenarios in fresh browser profiles. It also checks
+automatic-idle, shared-link, focus/pageshow, BroadcastChannel, two-tab,
+redirected-`/index.html`, and pre-gate shell recovery scenarios in fresh
+browser profiles. It also checks
 the label and button text, the 5-second **Up to date** hold, the
 build-versioned CSS/JS URLs, the post-update reset, clean (non-redirected)
 shell cache entries, and that the update toast still has its fixed-position

@@ -1,8 +1,9 @@
 # PWA acceptance check
 
 Serves a published `wwwroot` on a non-localhost test origin, waits for the
-service worker, checks the manifest/installability, and reloads with the
-network offline.
+service worker, checks the manifest/installability, reloads with the network
+offline, and verifies the cached boot gate also shows the unsupported-browser
+fallback while offline.
 
 ## Usage
 
@@ -22,5 +23,7 @@ Options:
 --host <name>      test hostname, default pwa.test
 ```
 
-The check exits non-zero if the worker does not activate, the shell is not
-cached, the manifest is invalid, or the app does not boot offline.
+The check exits non-zero if the worker does not activate, the shell or boot
+gate is not cached, the manifest is invalid, the app does not boot offline, or
+the offline unsupported-browser fallback does not appear without requesting
+Blazor.

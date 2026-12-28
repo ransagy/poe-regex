@@ -61,6 +61,35 @@ you host your own copy, disable it in the project settings or leave it out.
 The build also ships `license.txt`, `notice.txt` and `provenance.md`, linked
 from the page footer.
 
+## Browser support and startup fallback
+
+The app runs on the .NET 11 Blazor WebAssembly runtime, which requires final
+WebAssembly exception handling (`exnref` / `try_table`) and fixed-width SIMD.
+The minimum browser versions are **Chrome / Edge 137+**, **Firefox 131+**, and
+**Safari 18.4+** on macOS, iOS, and iPadOS. Every browser on iPhone and iPad
+uses Safari's engine, so the OS must be 18.4 or newer; other Chromium-based
+browsers need an engine at least as new as Chrome 137. All HTML/CSS/JS features
+the shell uses (ES modules and import maps, `:has()`, container queries,
+`dvh`, service workers, the Clipboard API with fallback) are already covered by
+that floor, so there is no separate CSS/JS gate. Disabling SIMD or .NET
+exception handling does not restore older engines; that would require a
+separate runtime build (for example .NET 10).
+
+`wwwroot/js/boot.js` runs before Blazor and checks baseline WebAssembly plus
+the same minimal SIMD and final-EH modules used by .NET 11's `dotnet.js`. On
+failure it never loads `_framework/blazor.webassembly.js` and replaces the
+forge loader with a styled panel listing the supported browser versions, update
+guidance, and a Reload button. If the probe passes but the Blazor script fails
+to load, `Blazor.start()` rejects, `#blazor-error-ui` appears, or the boot
+overlay is still present after 60 seconds, the same panel shows startup
+troubleshooting. `updates.js` skips update registration after a boot failure,
+and `sw.js` includes `js/boot.js` in the offline shell and performs a one-time
+immediate activation for caches from shells that predate the gate.
+
+The capability panel and offline shell are covered by
+[`tools/browser-support-check/run.mjs`](../tools/browser-support-check/run.mjs)
+and [`tools/pwa-check/run.mjs`](../tools/pwa-check/run.mjs).
+
 ## Load the five real sample items
 
 `docs/samples/real-items.txt` holds the maintainer-provided real item

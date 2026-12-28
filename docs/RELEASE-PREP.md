@@ -249,19 +249,26 @@ Run when the web app, shell, service worker, or data/table changed.
   switch between them, remove down to empty, and confirm the combined paste
   and reload/share round-trip.
 
-- [ ] Run the PWA checks:
+- [ ] Run the browser-support and PWA checks:
 
   ```sh
+  node tools/browser-support-check/run.mjs --root out/web/wwwroot
   node tools/pwa-check/run.mjs --root out/web/wwwroot
   node tools/pwa-update-check/run.mjs --root out/web/wwwroot
   ```
 
-  Required: manifest and installability have no errors, the worker controls
-  the page after a reload, the cache has the shell and framework, and the
-  offline reload boots. The update check covers the waiting worker, manual
-  Update now/Later, automatic idle, a shared link opened while an update is
-  waiting, focus/pageshow checks, BroadcastChannel and two-tab state, a
-  **308 `/index.html` → `/`** shell redirect with a clean cache entry,
+  Required: supported boot works; missing final Wasm exception handling,
+  missing SIMD, unavailable WebAssembly, Blazor script load failure, runtime
+  startup failure, and timeout all show the supported-browser fallback without
+  rendering the app (and capability failures never request Blazor). Manifest
+  and installability have no errors, the worker controls the page after a
+  reload, the cache has the shell, framework, and `/js/boot.js`, the offline
+  reload boots, and an offline unsupported browser gets the capability panel
+  without requesting Blazor. The update check covers the waiting worker,
+  manual Update now/Later, automatic idle, a shared link opened while an
+  update is waiting, focus/pageshow checks, BroadcastChannel and two-tab
+  state, a **308 `/index.html` → `/`** shell redirect with a clean cache
+  entry, a pre-gate shell recovering through an immediately activated worker,
   build-versioned CSS/JS in the HTML and precache manifest, and the update
   toast CSS after the switch.
 

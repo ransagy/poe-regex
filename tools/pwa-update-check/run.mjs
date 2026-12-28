@@ -67,6 +67,7 @@ const mime = {
 
 let override = null;
 let indexRedirect = false;
+let legacyGate = false;
 const server = http.createServer((req, res) => {
   const pathname = decodeURIComponent((req.url ?? '/').split('?')[0]);
   if (indexRedirect && pathname === '/index.html') {
@@ -88,6 +89,11 @@ const server = http.createServer((req, res) => {
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
 
   let body = fs.readFileSync(file);
+  if (legacyGate && (pathname === '/' || pathname === '/index.html')) {
+    body = Buffer.from(body.toString('utf8').replace(
+      /<script id="poe-boot"[^>]*><\/script>/,
+      '<script src="_framework/blazor.webassembly.js"></script>'));
+  }
   if (override && pathname === '/sw.js') {
     body = Buffer.concat([body, Buffer.from(`\n// build: ${override}\n`)]);
   }
@@ -152,6 +158,7 @@ function shareToken() {
 
 async function withPage(name, options, body) {
   override = null;
+  legacyGate = false;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), `pwa-update-${name}-`));
   const dport = debugPort++;
   const chrome = spawn(chromeBin, [
@@ -548,7 +555,28 @@ try {
   });
   indexRedirect = false;
 
-  indexRedirect = false;
+  await withPage('legacy-gate', null, async (page) => {
+    legacyGate = true;
+    await page.open();
+    const legacyCached = await page.ev("caches.match('/index.html').then(r => r ? r.text() : '')");
+    assert(legacyCached && !legacyCached.includes('js/boot.js'),
+      'legacy-gate: setup did not cache a pre-gate shell');
+    legacyGate = false;
+    const b = commitFor('h');
+    override = b;
+    await page.ev('void poeRegexUpdates.check(true)');
+    assert(await page.wait(`navigator.serviceWorker.controller?.scriptURL.includes(${JSON.stringify(b)})`, 30000),
+      'legacy-gate: recovery worker did not activate and claim');
+    await page.send('Page.reload');
+    assert(await page.wait(`document.querySelector('meta[name=build-commit]')?.content === ${JSON.stringify(b)}`, 30000),
+      'legacy-gate: reload did not move to the new shell');
+    assert(await page.wait("!!document.querySelector('#mod-search')", 30000),
+      'legacy-gate: app did not boot after recovery');
+    assert(await page.ev(`!!document.querySelector('script[src*="js/boot.js"]')`),
+      'legacy-gate: recovered shell does not load the boot gate');
+    assert(await page.ev(`!!document.querySelector('script[src*="_framework/blazor.webassembly"]')`),
+      'legacy-gate: boot gate did not load Blazor');
+  });
 
   console.log('pwa-update-check: all scenarios passed');
 } catch (error) {
