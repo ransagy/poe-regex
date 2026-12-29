@@ -347,16 +347,62 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 581 web + 57 data-build. New coverage includes the
+- Tests: 170 core + 605 web + 62 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste
   reconstruction, the Home class menu, 1.0 shield/sword class metadata,
   legacy Shield snapshot/class-scope migration, the ExileData target-map
-  audit, and browser-support requirement drift.
+  audit, browser-support requirement drift, and Quality OR-filter coverage
+  listed below.
 - 1.0 known gaps: synthetic six-slot life builds now exceed 250 characters
   (the UI warns), and query import fails closed for a few new range forms that
   are not yet in the plain unfactored reverse table, including Thorns.
+
+## Quality OR filter
+
+- **Item properties → Also match Quality** is scoped to criteria: All gear
+  edits the global criteria from the picker scope area; Per slot edits the
+  focused slot variant and appears only after a slot/class is chosen. Flagging
+  a slot enrolls it immediately even with no mods, and the two modes’ flags
+  are independent. Flags persist per `SlotCriteria` in snapshot v9; older
+  snapshots restore with Quality off, and older clients reject v9 rather than
+  dropping the flags.
+- **All gear** remains a global OR: every positive block (class-scope anchor,
+  pick/all-of groups, positive external includes) gets `|lity:`; an
+  excluded-only class scope uses its positive complement plus `|lity:`, and a
+  quality-only query is `"lity:"` (7 characters).
+- **Per slot** is class-scoped: the class anchor stays plain and `|lity:` is
+  added only to that slot’s pick/all-of blocks; a quality-only slot emits its
+  own `lity:` block (`: (others)|lity:` in a combined paste). Combined pastes
+  qualify only marked slots and keep external terms ANDed. Exclusions stay
+  `"!term"` blocks and still exclude quality items in both modes.
+- The lab matcher treats `lity:` as matching `Quality:` lines only, not rarity,
+  quantity, or mod text that mentions Quality. Quality lines parse into the
+  item’s base lines and match through `TestItem.MatchLines`.
+- `lity:` (5 characters, adding 6 per marked block) is verified against the
+  modeled corpus as the shortest property-specific fragment; shorter forms
+  such as `y:`, `ty:`, and `ity:` match `Quantity:`/`Rarity:`. Quality lines
+  are in `UniversalLines`: PoE2 table/proof/status and tier plans were
+  regenerated with strict foreign checks for multi-line patterns (4,705/4,705
+  scopes proven, 0 failures, `shortestProven: true`; the regeneration also
+  shortened the Focus `% more Spell Damage` fragment and replaced six
+  multi-line fragments). PoE1 proof was re-verified against the current corpus
+  and solver (1,917/1,917 scopes, 0 failures, `shortestProven: true` after
+  status check), and its shipped table also avoids all Quality fragments.
+- **Your picks** shows a removable `Quality (any)` row inside each marked
+  scope with exact cost (for example `+6 chars × 1 block = +6`, or
+  `7 chars (quality only)`), the visible note `Exclusions still apply to
+  quality items.`, and a concise warning near/over 250 characters. The ruler
+  includes a quality segment in simple any-of mode.
+- Import/reconstruction recognizes `lity:` and the `Quality:` alias as a
+  property toggle (not an unknown term or mod family), round-trips All gear
+  global, per-slot single, and multi-class paste queries with independent slot
+  flags, handles quality-only slots and excluded-only class scopes, and fails
+  closed if Quality appears on only some of a scope’s blocks. Guide import
+  reports a property branch and applies the All gear toggle. PoE1 runtime,
+  lab matching, and reconstruction are covered by a dedicated test.
+- Tests: `QualityTests` in Core, Web, and Data.Build (counts below).
 
 ## PWA
 

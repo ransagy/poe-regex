@@ -166,6 +166,16 @@ outer loop. It runs at data-build time, never in the browser.
   and quoted keyword blocks, joined by spaces. Spaces inside a quote are
   literal; unquoted whitespace separates ANDed blocks. A tier range is one
   combined fragment (family text plus value class), never a separate term.
+  Also match Quality is per criteria scope. In All gear it is a global OR:
+  every positive quoted block gets `|lity:` appended (including the class
+  scope anchor, each pick/all-of group, and positive external terms), so
+  normal matches OR any item with a Quality line; an excluded-only class
+  scope switches to its positive complement plus `|lity:`, and a quality-only
+  query is `"lity:"`. In Per slot it is class-scoped: the class anchor stays
+  plain, and only that slot's pick/all-of blocks get `|lity:` (or a
+  quality-only slot emits its own `lity:` group alongside the anchor).
+  Combined pastes qualify only the marked slots and leave external terms ANDed;
+  exclusions remain negative blocks in both modes.
 - **Exactness:** the table is the only source of stat fragments. Each entry
   was proven shortest for its scope under G1 against the modeled corpus and
   safety fixtures.

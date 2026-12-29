@@ -19,10 +19,13 @@ Status: `docs/CANDIDATE-STATUS-poe2.json`
 Proof: `docs/CANDIDATE-PROOF-poe2.json`  
 Table: `data/catalogs/poe2.fragments.json`
 
-The current table is `dataVersion: 1.0.0.5.3`. All nine builder inputs are
-byte-identical to 1.0.0.5.2, so the shipped fragments, class scopes, range
-plans, min-capability marks, and counts below are unchanged apart from
-`dataVersion` and generation metadata.
+The current table is `dataVersion: 1.0.0.5.3`. The catalog inputs are
+byte-identical to 1.0.0.5.2. The table, tier plans, matrix, proof, and status
+were regenerated when Quality property lines were added to the modeled corpus:
+the six multi-line entries now prove clean against foreign lines (including
+Quality) instead of matching them, and the Focus `% more Spell Damage` entry
+shortened from `1.*e sp` to `1.*e s` under `.`-does-not-cross-newline solver
+semantics. Counts below are unchanged.
 
 ## Model and policy
 
@@ -40,6 +43,13 @@ plans, min-capability marks, and counts below are unchanged apart from
   fragments may have 2 because the class anchor constrains them.
 - In-game safety fixtures are part of the oracle; unique, socketable, base,
   and skill text is still not a complete game-text model.
+- `Quality: +20%`, `Quality: +10%`, and `Quality: +17%` are modeled item
+  property lines in `UniversalLines`, so every exact-table fragment for both
+  games is proven not to match them. `lity:` is the shortest
+  property-specific fragment that matches the Quality lines and no other
+  modeled non-Quality text. The PoE1 table is unchanged and strict under the
+  expanded corpus; its proof/status were re-run with the current solver
+  (1,917/1,917 scopes, 0 failures).
 
 ## Target display
 
@@ -99,7 +109,9 @@ Examples:
 The strict pass is exact for the declared grammar and target display model
 (advanced item text, including ranged `roll(min-max)` forms). Multi-line mod
 text is matched line-by-line in game; its table entry uses a single-line
-fragment and is exempt from the whole-text foreign check.
+fragment and is still proven not to match any foreign line, including the
+modeled Quality property lines. The exact solver's `.` and character-wildcard
+transitions treat line breaks like .NET regex (`.` does not cross them).
 
 ## Non-game class pruning
 

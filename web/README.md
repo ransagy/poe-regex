@@ -137,12 +137,52 @@ never count in the rules.
 
 Current guide limits: class/rarity/base filters are preserved as custom text
 but not mapped to slots yet. App-string import covers multi-class pastes,
-exclusions, custom text, and all-of.
+exclusions, custom text, all-of, and the Also match Quality property. Both
+`lity:` and the `Quality:` alias are recognized as that property (not an
+unknown keyword or mod family), so the toggle round-trips to the canonical
+`lity:` form. All gear round-trips the global flag; per-slot and multi-class
+queries round-trip each slot's own flag; a query with Quality applied to only
+some of a scope's blocks fails closed. In guide mode a `Quality:`/`lity:`
+branch becomes the global property toggle and is reported as a property
+branch.
+
+## Also match Quality
+
+The picker scope area has an **Item properties → Also match Quality** toggle
+for the active scope. In **All gear** it edits the global criteria (available
+whenever the picker is shown). In **Per slot** it appears only once a slot
+and class are selected, edits that slot variant's criteria, and immediately
+enrolls the slot in **Your picks** even with no mods (removing it un-enrolls a
+quality-only slot). The two modes do not share the flag, matching how picks
+already work. Criteria flags persist in snapshot schema v9 (old snapshots
+default to off; older clients reject v9 rather than silently dropping them).
+
+- **All gear** is a global OR: every positive block (class-scope anchor,
+  pick/all-of groups, positive external terms) gets `|lity:`, an excluded-only
+  class scope uses its positive complement plus `|lity:`, and a quality-only
+  query is `"lity:"`.
+- **Per slot** is class-scoped: the class anchor stays plain, and `|lity:` is
+  added only to that slot's own pick/all-of blocks (a quality-only slot emits
+  its own `lity:` block, or `: (others)|lity:` in a combined paste). Selected
+  classes still bound the query, so a Quality toggle on the weapon does not
+  light up quality helmets. Combined pastes qualify only the marked slots;
+  external terms stay AND conditions. Exclusions remain `"!term"` blocks and
+  still filter quality items in both modes.
+
+Each **Your picks** scope shows its own removable `Quality (any)` row with the
+character cost (for example `Quality (any) · +6 chars × 1 block = +6` or a
+quality-only `7 chars (quality only)`), the visible note `Exclusions still
+apply to quality items.`, and a concise warning near or over the 250-character
+limit. `lity:` is the shortest property-specific fragment that matches Quality
+lines and no other modeled item text. The exact tables and proofs for **both
+PoE2 and PoE1** were verified with Quality lines in the modeled corpus (PoE2
+4,705/4,705 scopes and PoE1 1,917/1,917 scopes, 0 failures; see
+[`docs/EXACT-TABLE.md`](../docs/EXACT-TABLE.md)).
 
 ## Test
 
 ```sh
-dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 581 unit tests
+dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 605 unit tests
 dotnet test PoeRegex.slnx                                       # whole repo
 ```
 
@@ -359,7 +399,10 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   any of there and the section says so. "None of" lists exclusions (each its
   own `"!…"` block; in advanced they apply to every slot, and `All gear`
   exclusions carry over). Identical exclusion fragments collapse to one
-  block; a search cannot be both included and excluded. Mods/tiers that
+  block; a search cannot be both included and excluded. In All gear, **Also
+  match Quality** adds `|lity:` to every positive block and a quality ruler
+  segment; in Per slot it adds `|lity:` only to that slot's group blocks. Each
+  Your-picks Quality row reports its character cost and stays removable. Mods/tiers that
   compile to the same query share one selection: the active one carries the
   chip, the others stay visible as `covered` with a `⇄` switch button. Picks
   that cover more than one numeric value take `min` and `max` values; an

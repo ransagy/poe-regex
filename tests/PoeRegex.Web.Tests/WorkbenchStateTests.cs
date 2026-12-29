@@ -113,6 +113,58 @@ public class WorkbenchStateTests
     }
 
     [Fact]
+    public void Snapshot_RoundTrips_PerCriteriaQualityFlags()
+    {
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.AddInclude("helmet", "IncreasedLife6");
+        state.SetAlsoMatchQuality("helmet", true);
+        state.SetAlsoMatchQuality(null, true);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            WorkbenchSnapshot.Capture(state), WebJsonContext.Default.WorkbenchSnapshot);
+        json.Should().Contain("\"AlsoMatchQuality\":true");
+        var back = System.Text.Json.JsonSerializer.Deserialize(
+            json, WebJsonContext.Default.WorkbenchSnapshot)!;
+        var restored = new WorkbenchState();
+        WorkbenchSnapshot.Restore(restored, back);
+        restored.CriteriaFor("helmet").AlsoMatchQuality.Should().BeTrue();
+        restored.Global.AlsoMatchQuality.Should().BeTrue();
+        restored.CriteriaFor("body").AlsoMatchQuality.Should().BeFalse();
+        restored.ActiveSlots().Should().Equal(["helmet"]);
+    }
+
+    [Fact]
+    public void Quality_IsPerSlotAndEnrollsWithoutPicks()
+    {
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.ActiveVariants().Should().BeEmpty();
+
+        state.SetAlsoMatchQuality("helmet", true);
+        state.CriteriaFor("helmet").AlsoMatchQuality.Should().BeTrue();
+        state.Global.AlsoMatchQuality.Should().BeFalse();
+        state.ActiveSlots().Should().Equal(["helmet"]);
+        state.ActiveVariants().Should().ContainSingle(v => v.SlotId == "helmet");
+
+        state.ClearChips("helmet");
+        state.CriteriaFor("helmet").AlsoMatchQuality.Should().BeFalse();
+        state.ActiveVariants().Should().BeEmpty();
+
+        state.SetMode("simple");
+        state.SetAlsoMatchQuality(null, true);
+        state.Global.AlsoMatchQuality.Should().BeTrue();
+        state.CriteriaFor("helmet").AlsoMatchQuality.Should().BeFalse(
+            "All gear Quality is separate from the per-slot criteria");
+        state.SetMode("advanced");
+        state.SetAlsoMatchQuality("body", true);
+        state.Global.AlsoMatchQuality.Should().BeTrue(
+            "switching modes leaves the All gear flag on its own criteria");
+        state.CriteriaFor("body").AlsoMatchQuality.Should().BeTrue();
+        state.ActiveSlots().Should().Equal(["body"]);
+    }
+
+    [Fact]
     public void Snapshot_Restore_DropsUnknowns()
     {
         var state = new WorkbenchState();

@@ -228,6 +228,17 @@ release. PoE1 is a separate game profile, not a retrofit of the PoE2 catalog.
 
 ## Recently completed
 
+- Quality OR filter: **Item properties → Also match Quality** is per
+  criteria. All gear keeps the global OR (`|lity:` on every positive block,
+  quality-only `"lity:"`, excluded-only class-scope complement); Per slot is
+  class-scoped, attaches to the focused slot variant, enrolls it immediately,
+  and never softens the class anchor or other slots. Flags do not carry
+  between modes, persist per `SlotCriteria` in snapshot v9, and round-trip
+  through query/guide import with partial-quality rejection. **Your picks**
+  shows each scope's removable cost row, exclusion note, and near/over-limit
+  warning. Quality lines are modeled in the exact-table corpus/proof for both
+  games (PoE2 4,705/4,705 proven after table/proof/status regeneration; PoE1
+  proof re-verified 1,917/1,917 with its table avoiding Quality hits).
 - Browser support gate: .NET 11 needs final WebAssembly exception handling
   (`exnref` / `try_table`) and fixed-width SIMD, raising the floor to
   Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+. `js/boot.js` probes

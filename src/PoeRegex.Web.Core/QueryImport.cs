@@ -97,15 +97,29 @@ public sealed class QueryImportService
         var includeGroups = new List<IReadOnlyList<ModifierRequirement>>();
         var excludes = new List<ModifierRequirement>();
         var keywords = new List<string>();
+        var alsoMatchQuality = false;
 
-        foreach (var (phrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        foreach (var (rawPhrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
         {
+            var phrase = rawPhrase;
+            if (!excluded && ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out var without))
+            {
+                alsoMatchQuality = true;
+                phrase = without;
+                if (phrase.Length == 0)
+                {
+                    tokens.Add(new ImportedToken(
+                        rawPhrase, false, "property", null, null, [], "exact"));
+                    continue;
+                }
+            }
+
             var anchorClasses = ResolveClassAnchor(phrase);
             if (!excluded && anchorClasses.Count > 0)
             {
                 classes.UnionWith(anchorClasses);
                 tokens.Add(new ImportedToken(
-                    phrase, false, "class", null, null,
+                    rawPhrase, false, "class", null, null,
                     anchorClasses.OrderBy(x => x, StringComparer.Ordinal).ToList(),
                     "exact"));
                 continue;
@@ -127,7 +141,7 @@ public sealed class QueryImportService
                     var first = recovered[0];
                     var firstMod = _engine.FindMod(first.Mod);
                     tokens.Add(new ImportedToken(
-                        phrase, excluded, excluded ? "exclusion" : "mod",
+                        rawPhrase, excluded, excluded ? "exclusion" : "mod",
                         first.Pattern, first.Mod,
                         firstMod?.Classes ?? [], "recovered"));
                     diagnostics.Add(
@@ -140,7 +154,7 @@ public sealed class QueryImportService
                 if (excluded) keywords.Add("!" + phrase);
                 else keywords.Add(phrase);
                 tokens.Add(new ImportedToken(
-                    phrase, excluded, "keyword", null, null, [], "unknown"));
+                    rawPhrase, excluded, "keyword", null, null, [], "unknown"));
                 diagnostics.Add($"unmatched {(excluded ? "exclusion" : "token")} '{phrase}' preserved as keyword");
                 continue;
             }
@@ -162,7 +176,7 @@ public sealed class QueryImportService
                 if (excluded) keywords.Add("!" + phrase);
                 else keywords.Add(phrase);
                 tokens.Add(new ImportedToken(
-                    phrase, excluded, "keyword", pattern, null, [], "unresolved"));
+                    rawPhrase, excluded, "keyword", pattern, null, [], "unresolved"));
                 diagnostics.Add($"fragment '{phrase}' resolved to pattern '{pattern}' with no mod");
                 continue;
             }
@@ -181,7 +195,7 @@ public sealed class QueryImportService
                 includeGroups.Add([requirement]);
             }
             tokens.Add(new ImportedToken(
-                phrase, excluded, excluded ? "exclusion" : "mod",
+                rawPhrase, excluded, excluded ? "exclusion" : "mod",
                 pattern, mod.Id, mod.Classes, grouped.Count > 1 || mods.Count > 1 ? "ambiguous" : "exact"));
         }
 
@@ -196,7 +210,8 @@ public sealed class QueryImportService
             diagnostics.Add("the query is not a valid quoted query; imported tokens are best-effort");
 
         return new QueryImportResult(
-            query, mode, orderedClasses, includes, excludes, keywords, tokens, diagnostics, includeGroups);
+            query, mode, orderedClasses, includes, excludes, keywords, tokens, diagnostics,
+            includeGroups, alsoMatchQuality);
     }
 
     private static bool LooksSynthetic(string phrase) =>
@@ -252,24 +267,26 @@ public sealed class QueryImportService
         // as ": (.*Hand M)". Literal alternations are resolved by lookup so a
         // cold or loaded regex engine cannot time out on a common paste.
         var inner = phrase[2..];
-        if (!inner.StartsWith('(') || !inner.EndsWith(')')) return [];
-        var body = inner[1..^1];
-        var parts = body.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length > 1 && parts.All(IsLiteralAnchor))
+        if (inner.StartsWith('(') && inner.EndsWith(')'))
         {
-            var resolved = new List<string>();
-            var complete = true;
-            foreach (var part in parts)
+            var body = inner[1..^1];
+            var parts = body.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length > 1 && parts.All(IsLiteralAnchor))
             {
-                if (!ClassByAnchor.TryGetValue(": " + part, out var classes))
+                var resolved = new List<string>();
+                var complete = true;
+                foreach (var part in parts)
                 {
-                    complete = false;
-                    break;
+                    if (!ClassByAnchor.TryGetValue(": " + part, out var classes))
+                    {
+                        complete = false;
+                        break;
+                    }
+                    resolved.AddRange(classes);
                 }
-                resolved.AddRange(classes);
+                if (complete)
+                    return resolved.Distinct(StringComparer.Ordinal).ToList();
             }
-            if (complete)
-                return resolved.Distinct(StringComparer.Ordinal).ToList();
         }
 
         var result = new List<string>();
@@ -304,7 +321,8 @@ public sealed record QueryImportResult(
     IReadOnlyList<string> Keywords,
     IReadOnlyList<ImportedToken> Tokens,
     IReadOnlyList<string> Diagnostics,
-    IReadOnlyList<IReadOnlyList<ModifierRequirement>>? IncludeGroups = null)
+    IReadOnlyList<IReadOnlyList<ModifierRequirement>>? IncludeGroups = null,
+    bool AlsoMatchQuality = false)
 {
     /// <summary>True when the string required several picks at once (one include block each).</summary>
     public bool RequiresAll => IncludeGroups is { Count: > 1 } groups && groups.All(g => g.Count == 1);

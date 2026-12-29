@@ -17,13 +17,14 @@ public static class SlotBudget
     /// </summary>
     public static CompileResult Preview(
         EngineService engine, SlotCriteria crit, string? itemClass, IEnumerable<WantedMod> extra,
-        IEnumerable<string>? externalIncludes = null)
+        IEnumerable<string>? externalIncludes = null, bool alsoMatchQuality = false)
     {
         var picks = new List<WantedMod>(crit.Included);
         foreach (var pick in extra)
             if (!picks.Any(m => m.SamePick(pick)))
                 picks.Add(pick);
         return engine.CompilePicks(
-            picks, crit.Excluded, crit.MatchAll, itemClass, externalIncludes, crit.ClassScope);
+            picks, crit.Excluded, crit.MatchAll, itemClass, externalIncludes, crit.ClassScope,
+            alsoMatchQuality);
     }
 }

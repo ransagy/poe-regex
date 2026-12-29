@@ -1,0 +1,33 @@
+@using PoeRegex.Web.Core
+
+@{
+    var criteria = State.CriteriaFor(Slot, Variant);
+}
+<div class="item-properties" id="item-properties" role="group" aria-label="Item properties">
+    <span class="item-properties-label">Item properties</span>
+    <label class="item-property-toggle" for="also-match-quality"
+           title="@(Slot is null
+               ? "Match normal results OR any item with Quality. Exclusions still apply."
+               : "Match this slot's normal results OR any item of its class with Quality. Exclusions still apply.")">
+        <input type="checkbox" id="also-match-quality" class="quality-toggle"
+               checked="@criteria.AlsoMatchQuality"
+               @onchange="OnChanged" />
+        <span>Also match Quality</span>
+    </label>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required WorkbenchState State { get; set; }
+
+    /// <summary>Null for All gear/global criteria; the slot id for Per-slot criteria.</summary>
+    [Parameter]
+    public string? Slot { get; set; }
+
+    /// <summary>Optional variant index; null edits the slot's active variant.</summary>
+    [Parameter]
+    public int? Variant { get; set; }
+
+    private void OnChanged(ChangeEventArgs e) =>
+        State.SetAlsoMatchQuality(Slot, e.Value is true, Variant);
+}

@@ -22,9 +22,9 @@ public sealed record WorkbenchSnapshot(
     Dictionary<string, List<SlotCriteria>>? SlotVariants = null,
     Dictionary<string, int>? ActiveVariants = null)
 {
-    // v8 adds per-class slot variants. Older clients reject v8 rather than
-    // silently loading only the active variant; v7 and older still load here.
-    public const int CurrentVersion = 8;
+    // v9 adds per-criteria Quality OR flags. Older clients reject v9 rather
+    // than silently dropping them; v8 and older load here with Quality off.
+    public const int CurrentVersion = 9;
 
     public static WorkbenchSnapshot Capture(WorkbenchState state, string game = "poe2")
     {
@@ -149,6 +149,7 @@ public sealed record WorkbenchSnapshot(
         clone.Excluded.AddRange(source.Excluded);
         clone.ClassScope.CopyFrom(source.ClassScope);
         clone.MatchAll = source.MatchAll;
+        clone.AlsoMatchQuality = source.AlsoMatchQuality;
         clone.NormalizeMatchAll();
         return clone;
     }
@@ -203,6 +204,7 @@ public sealed record WorkbenchSnapshot(
                         mine.ClassScope.CopyFrom(v.ClassScope);
                         ExpandLegacyShieldScope(mine.ClassScope, expandShield);
                         mine.MatchAll = v.MatchAll;
+                        mine.AlsoMatchQuality = v.AlsoMatchQuality;
                         mine.NormalizeMatchAll();
                         return mine;
                     })
@@ -233,6 +235,7 @@ public sealed record WorkbenchSnapshot(
             mine.ClassScope.CopyFrom(crit.ClassScope);
             ExpandLegacyShieldScope(mine.ClassScope, expandShield);
             mine.MatchAll = crit.MatchAll;
+            mine.AlsoMatchQuality = crit.AlsoMatchQuality;
             mine.NormalizeMatchAll();
             var expanded = ExpandLegacyShieldVariants(
                 [mine], 0, expandShield, out var expandedActive);
@@ -246,6 +249,7 @@ public sealed record WorkbenchSnapshot(
         state.Global.ClassScope.CopyFrom(snap.Global.ClassScope);
         ExpandLegacyShieldScope(state.Global.ClassScope, expandShield);
         state.Global.MatchAll = snap.Global.MatchAll;
+        state.Global.AlsoMatchQuality = snap.Global.AlsoMatchQuality;
         state.Global.NormalizeMatchAll();
         state.ExternalIncludes.Clear();
         state.ExternalIncludes.AddRange(

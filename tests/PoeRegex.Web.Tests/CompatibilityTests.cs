@@ -42,7 +42,8 @@ public class CompatibilityTests
     public void CurrentSnapshots_UseTheRangeAwareSchemaVersion()
     {
         var snapshot = WorkbenchSnapshot.Capture(new WorkbenchState());
-        snapshot.Version.Should().Be(8);
+        snapshot.Version.Should().Be(9);
+        snapshot.Global.AlsoMatchQuality.Should().BeFalse();
         SnapshotValidator.IsValid(snapshot).Should().BeTrue();
     }
 
@@ -57,6 +58,8 @@ public class CompatibilityTests
 
         removed.Should().BeEmpty();
         state.Mode.Should().Be("advanced");
+        state.Global.AlsoMatchQuality.Should().BeFalse("older snapshots had no Quality toggle");
+        state.CriteriaFor("boots").AlsoMatchQuality.Should().BeFalse();
         state.ExternalIncludes.Should().ContainSingle();
         var boots = state.CriteriaFor("boots");
         boots.Included.Should().HaveCount(2);
