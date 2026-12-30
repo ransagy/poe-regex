@@ -154,6 +154,7 @@ try {
       entries: entries.length,
       hasIndex: entries.includes('/index.html'),
       hasFramework: entries.some((entry) => entry.startsWith('/_framework/')),
+      hasBootScript: entries.includes('/js/boot.js'),
     };
   })()`);
   const manifest = await send('Page.getAppManifest');
@@ -171,20 +172,58 @@ try {
     controller: !!navigator.serviceWorker.controller,
   })`);
 
+  // Reload offline with a simulated pre-final-EH engine. The cached shell and
+  // boot gate must show the unsupported-browser panel without requesting
+  // Blazor or trying to render the app.
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const RealModule = WebAssembly.Module;
+      function FakeModule(bytes, ...rest) {
+        if (bytes && bytes.length === 36) throw new WebAssembly.CompileError("invalid value type 'exn'");
+        return new RealModule(bytes, ...rest);
+      }
+      FakeModule.prototype = RealModule.prototype;
+      Object.setPrototypeOf(FakeModule, RealModule);
+      WebAssembly.Module = FakeModule;
+    })();`,
+  });
+  await send('Page.reload', { ignoreCache: false });
+  await waitFor(`document.querySelector('.boot-overlay')?.dataset.state === 'failed'`, 15000);
+  const offlineUnsupported = await evaluate(`(() => {
+    const overlay = document.querySelector('.boot-overlay');
+    const failure = document.getElementById('boot-failure');
+    const resources = performance.getEntriesByType('resource').map((entry) => entry.name);
+    return {
+      state: overlay?.dataset.state ?? null,
+      reason: overlay?.dataset.reason ?? null,
+      failed: !!failure && !failure.hidden,
+      title: document.getElementById('boot-failure-title')?.textContent?.trim() ?? '',
+      picker: !!document.querySelector('#mod-search'),
+      online: navigator.onLine,
+      controller: !!navigator.serviceWorker.controller,
+      blazorRequests: resources.filter((entry) => entry.includes('_framework/blazor.webassembly')),
+    };
+  })()`);
+
   const report = {
     registration,
     cache,
     manifest: { url: manifest.url, errors: manifest.errors },
     installability,
     offline,
+    offlineUnsupported,
   };
   console.log(JSON.stringify(report, null, 2));
 
   const ok = registration.active &&
-    cache.hasIndex && cache.hasFramework &&
+    cache.hasIndex && cache.hasFramework && cache.hasBootScript &&
     !manifest.errors?.length &&
     !(installability.installabilityErrors?.length) &&
-    offline.title === "Renly's Tools" && offline.picker && offline.online === false;
+    offline.title === "Renly's Tools" && offline.picker && offline.online === false &&
+    offlineUnsupported.state === 'failed' && offlineUnsupported.reason === 'features' &&
+    offlineUnsupported.failed && offlineUnsupported.title === "Renly's Tools needs a newer browser" &&
+    !offlineUnsupported.picker && offlineUnsupported.online === false &&
+    offlineUnsupported.controller && offlineUnsupported.blazorRequests.length === 0;
   process.exitCode = ok ? 0 : 1;
 } finally {
   if (ws) ws.close();

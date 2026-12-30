@@ -20,13 +20,19 @@ public sealed record ReconstructedQuery(
     IReadOnlyList<string> Excludes,
     bool MatchAll,
     IReadOnlyList<string> Diagnostics,
-    IReadOnlyList<string> ExternalIncludes)
+    IReadOnlyList<string> ExternalIncludes,
+    bool AlsoMatchQuality = false,
+    ClassScope? ClassScope = null)
 {
     public static ReconstructedQuery Failed(string query, string reason) =>
         new(false, query, "simple", null, [], [], false, [reason], []);
 
     public CompileResult? Recompile(EngineService engine) =>
-        Ok ? engine.CompilePicks(Includes, Excludes, MatchAll, ItemClass, ExternalIncludes) : null;
+        Ok
+            ? engine.CompilePicks(
+                Includes, Excludes, MatchAll, ItemClass, ExternalIncludes,
+                ClassScope, AlsoMatchQuality)
+            : null;
 }
 
 /// <summary>One reconstructed slot/scope with canonical picks.</summary>
@@ -34,7 +40,8 @@ public sealed record ReconstructedSlot(
     string SlotId,
     string ClassId,
     IReadOnlyList<WantedMod> Includes,
-    bool MatchAll);
+    bool MatchAll,
+    bool AlsoMatchQuality = false);
 
 /// <summary>Everything needed to apply a parsed query back to the workbench.</summary>
 public sealed record ReconstructedWorkbench(
@@ -44,10 +51,13 @@ public sealed record ReconstructedWorkbench(
     IReadOnlyList<string> Excludes,
     IReadOnlyList<string> ExternalIncludes,
     IReadOnlyList<string> Diagnostics,
-    IReadOnlyList<string> Warnings)
+    IReadOnlyList<string> Warnings,
+    ClassScope? ClassScope = null)
 {
     public static ReconstructedWorkbench Failed(string reason) =>
         new(false, "simple", [], [], [], [reason], []);
+
+    public bool AlsoMatchQuality => Slots.Any(s => s.AlsoMatchQuality);
 
     /// <summary>Replaces the workbench criteria with the recovered picks.</summary>
     public void ApplyTo(WorkbenchState state)
@@ -62,6 +72,9 @@ public sealed record ReconstructedWorkbench(
 
             if (Mode == "simple")
             {
+                if (ClassScope is not null)
+                    state.Global.ClassScope.CopyFrom(ClassScope);
+                state.SetAlsoMatchQuality(null, Slots[0].AlsoMatchQuality);
                 state.AddIncludes(null, Slots[0].Includes);
                 state.SetMatchAll(null, Slots[0].MatchAll);
                 state.SetExternalIncludes(ExternalIncludes);
@@ -73,6 +86,7 @@ public sealed record ReconstructedWorkbench(
             foreach (var slot in Slots)
             {
                 state.EnsureSlotVariant(slot.SlotId, slot.ClassId);
+                state.SetAlsoMatchQuality(slot.SlotId, slot.AlsoMatchQuality);
                 state.AddIncludes(slot.SlotId, slot.Includes);
                 state.SetMatchAll(slot.SlotId, slot.MatchAll);
                 // Exclusions are global in the string, but a slot with only
@@ -90,13 +104,15 @@ public sealed record ReconstructedWorkbench(
         if (!Ok || Slots.Count == 0) return null;
         if (Mode == "simple")
             return engine.CompilePicks(
-                Slots[0].Includes, Excludes, Slots[0].MatchAll, null, ExternalIncludes).Query;
+                Slots[0].Includes, Excludes, Slots[0].MatchAll, null, ExternalIncludes,
+                ClassScope, Slots[0].AlsoMatchQuality).Query;
         if (Slots.Count == 1)
             return engine.CompilePicks(
                 Slots[0].Includes, Excludes, Slots[0].MatchAll, Slots[0].ClassId,
-                ExternalIncludes).Query;
+                ExternalIncludes, alsoMatchQuality: Slots[0].AlsoMatchQuality).Query;
         return engine.Combine(
-            Slots.Select(s => (s.SlotId, s.ClassId, (IEnumerable<WantedMod>)s.Includes, s.MatchAll)),
+            Slots.Select(s => (s.SlotId, s.ClassId,
+                (IEnumerable<WantedMod>)s.Includes, s.MatchAll, s.AlsoMatchQuality)),
             Excludes, allowOverflow: true, externalIncludes: ExternalIncludes).Query;
     }
 }
@@ -151,10 +167,14 @@ public sealed class QueryReconstructionService
     private IReadOnlyList<string> AnchorClasses(string query)
     {
         var classes = new List<string>();
-        foreach (var (phrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        foreach (var (rawPhrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
         {
-            if (excluded || !phrase.StartsWith(": ", StringComparison.Ordinal)) continue;
-            if (TopLevelSeparator(phrase) >= 0) continue; // a paste group, not the anchor
+            if (excluded) continue;
+            var phrase = ItemPropertyTerms.TryRemoveQualityAlternative(rawPhrase, out var without)
+                ? without
+                : rawPhrase;
+            if (!phrase.StartsWith(": ", StringComparison.Ordinal)) continue;
+            if (IsPasteGroupPhrase(phrase)) continue; // a paste group, not the anchor
             classes.AddRange(_anchors.Import(_engine.Syntax.Quote(phrase)).Classes);
             break;
         }
@@ -251,23 +271,50 @@ public sealed class QueryReconstructionService
 
         var anchored = AnchorClasses(query);
         if (anchored.Count > 1)
-            return ReconstructPaste(query, anchored);
+        {
+            var paste = ReconstructPaste(query, anchored);
+            if (paste.Ok && EquivalentQuery(paste.Recompile(_engine), query))
+                return paste;
+            var simpleScope = ReconstructSimpleClassScope(query, anchored);
+            if (simpleScope.Ok) return simpleScope;
+            return paste;
+        }
+        if (anchored.Count == 1 && AnchorHasQuality(query))
+        {
+            var simpleScope = ReconstructSimpleClassScope(query, anchored);
+            if (simpleScope.Ok) return simpleScope;
+        }
 
         var single = Reconstruct(query);
         if (!single.Ok)
             return ReconstructedWorkbench.Failed(single.Diagnostics.FirstOrDefault() ?? "reconstruction failed");
         if (single.ItemClass is not null && single.Includes.Count == 0 &&
-            single.Excludes.Count == 0 && single.ExternalIncludes.Count == 0)
+            single.Excludes.Count == 0 && single.ExternalIncludes.Count == 0 &&
+            !single.AlsoMatchQuality)
             return ReconstructedWorkbench.Failed(
                 "a class-only advanced string cannot be represented by a slot without picks or exclusions");
 
         var slotId = single.ItemClass is null
             ? "global"
             : SlotForClass(single.ItemClass, new HashSet<string>(StringComparer.Ordinal)) ?? "weapon";
-        var slot = new ReconstructedSlot(slotId, single.ItemClass ?? "", single.Includes, single.MatchAll);
+        var slot = new ReconstructedSlot(
+            slotId, single.ItemClass ?? "", single.Includes, single.MatchAll,
+            single.AlsoMatchQuality);
         return new ReconstructedWorkbench(
             true, single.ItemClass is null ? "simple" : "advanced",
             [slot], single.Excludes, single.ExternalIncludes, [], []);
+    }
+
+    private bool AnchorHasQuality(string query)
+    {
+        foreach (var (phrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        {
+            if (excluded) continue;
+            if (!phrase.StartsWith(": ", StringComparison.Ordinal)) continue;
+            if (IsPasteGroupPhrase(phrase)) continue;
+            return ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out _);
+        }
+        return false;
     }
 
     private ReconstructedWorkbench ReconstructPaste(string query, IReadOnlyList<string> scope)
@@ -294,14 +341,14 @@ public sealed class QueryReconstructionService
             c => c, _ => new List<WantedMod>(), StringComparer.Ordinal);
         var usedExcludes = new List<WantedMod>();
 
-        foreach (var (phrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        foreach (var (rawPhrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
         {
             if (excluded)
             {
-                if (!TryResolveSinglePick(phrase, null, usedExcludes, out var excludedPick, out _,
+                if (!TryResolveSinglePick(rawPhrase, null, usedExcludes, out var excludedPick, out _,
                         new HashSet<string>(excludes, StringComparer.Ordinal), preferSingleLine))
                 {
-                    excludes.Add(RawExclusion.Encode(phrase));
+                    excludes.Add(RawExclusion.Encode(rawPhrase));
                     continue;
                 }
                 excludes.Add(excludedPick!.ModId);
@@ -310,13 +357,34 @@ public sealed class QueryReconstructionService
                 continue;
             }
 
+            var rawIsPasteGroup = rawPhrase.StartsWith(": ", StringComparison.Ordinal) &&
+                                  IsPasteGroupPhrase(rawPhrase);
+            var phrase = rawPhrase;
+            var hasQuality = false;
+            if (ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out var without))
+            {
+                hasQuality = true;
+                phrase = without;
+            }
+
             if (phrase.StartsWith(": ", StringComparison.Ordinal))
             {
-                var separator = TopLevelSeparator(phrase);
-                if (separator < 0) continue; // anchor or class-only constraint
-
-                var classPart = phrase[..separator];
-                var fragPart = phrase[(separator + 1)..];
+                if (!rawIsPasteGroup)
+                    continue; // anchor (global or per-slot) or class-only constraint
+                string classPart;
+                string fragPart;
+                if (IsPasteGroupPhrase(phrase))
+                {
+                    var separator = TopLevelSeparator(phrase);
+                    classPart = phrase[..separator];
+                    fragPart = phrase[(separator + 1)..];
+                }
+                else
+                {
+                    // Quality was the only alternative after the class prefix.
+                    classPart = phrase;
+                    fragPart = "";
+                }
                 var others = _anchors.Import(_engine.Syntax.Quote(classPart)).Classes;
                 if (others.Count == 0)
                     return ReconstructedWorkbench.Failed($"group '{classPart}' does not resolve to a class");
@@ -324,6 +392,16 @@ public sealed class QueryReconstructionService
                 if (targets.Count == 0)
                     return ReconstructedWorkbench.Failed($"group '{classPart}' targets no selected class");
 
+                if (hasQuality)
+                    foreach (var target in targets)
+                        builds[target].AlsoMatchQuality = true;
+                if (fragPart.Length == 0)
+                {
+                    if (!hasQuality)
+                        return ReconstructedWorkbench.Failed(
+                            $"group '{classPart}' has no recoverable pick");
+                    continue;
+                }
                 if (!TryResolvePasteGroup(fragPart, targets, usedByClass[targets[0]], out var picks, out var why, preferSingleLine))
                     return ReconstructedWorkbench.Failed(why);
                 foreach (var target in targets)
@@ -335,6 +413,17 @@ public sealed class QueryReconstructionService
                 continue;
             }
 
+            if (phrase.Length == 0)
+            {
+                if (hasQuality)
+                {
+                    foreach (var build in builds.Values)
+                        build.AlsoMatchQuality = true;
+                    continue;
+                }
+                return ReconstructedWorkbench.Failed("empty query term");
+            }
+
             if (!TryResolvePasteGroup(phrase, classes, usedByClass[classes[0]], out var shared, out var sharedWhy, preferSingleLine))
             {
                 if (IsExternalLiteral(phrase) || MatchesKnownItemText(phrase))
@@ -344,6 +433,9 @@ public sealed class QueryReconstructionService
                 }
                 return ReconstructedWorkbench.Failed(sharedWhy);
             }
+            if (hasQuality)
+                foreach (var build in builds.Values)
+                    build.AlsoMatchQuality = true;
             foreach (var target in classes)
             {
                 var scoped = shared.Select(p => ScopePickForClass(p, target)).ToList();
@@ -357,7 +449,7 @@ public sealed class QueryReconstructionService
             return ReconstructedWorkbench.Failed(
                 $"class '{multiPickGroup.ClassId}' has an all-of group that is not a single pick");
 
-        var empty = builds.Values.FirstOrDefault(b => b.Picks.Count == 0);
+        var empty = builds.Values.FirstOrDefault(b => b.Picks.Count == 0 && !b.AlsoMatchQuality);
         if (empty is not null && excludes.Count == 0)
             return ReconstructedWorkbench.Failed(
                 $"class '{empty.ClassId}' has no recoverable picks; a class-only anchor cannot be applied");
@@ -369,7 +461,8 @@ public sealed class QueryReconstructionService
         {
             var ringPicks = rings.SelectMany(b => b.Picks).ToList();
             slots.Add(new ReconstructedSlot("ring1", "Ring", ringPicks,
-                rings.Any(b => b.Tokens > 1)));
+                rings.Any(b => b.Tokens > 1),
+                rings.Any(b => b.AlsoMatchQuality)));
             usedSlots.Add("ring1");
             if (rings.Sum(b => b.Picks.Count) > 0)
                 warnings.Add("ring1/ring2 merge into one Ring scope (accepted)");
@@ -382,12 +475,14 @@ public sealed class QueryReconstructionService
             if (slotId is null)
                 return ReconstructedWorkbench.Failed($"class '{build.ClassId}' has no free gear slot");
             usedSlots.Add(slotId);
-            slots.Add(new ReconstructedSlot(slotId, build.ClassId, build.Picks, build.Tokens > 1));
+            slots.Add(new ReconstructedSlot(
+                slotId, build.ClassId, build.Picks, build.Tokens > 1,
+                build.AlsoMatchQuality));
         }
 
         var recompiled = new ReconstructedWorkbench(
             true, "advanced", slots, excludes, externalIncludes, [], warnings).Recompile(_engine);
-        if (recompiled == query || SameMods(recompiled, query))
+        if (EquivalentQuery(recompiled, query) || SameModsAndQuality(recompiled, query))
             return new ReconstructedWorkbench(
                 true, "advanced", slots, excludes, externalIncludes, [], warnings);
 
@@ -396,7 +491,7 @@ public sealed class QueryReconstructionService
         var anyOf = slots.Select(s => s with { MatchAll = false }).ToList();
         var fallback = new ReconstructedWorkbench(
             true, "advanced", anyOf, excludes, externalIncludes, [], warnings).Recompile(_engine);
-        if (fallback == query || SameMods(fallback, query))
+        if (EquivalentQuery(fallback, query) || SameModsAndQuality(fallback, query))
         {
             warnings.Add("same-class all-of falls back to any-of (accepted)");
             return new ReconstructedWorkbench(
@@ -407,19 +502,55 @@ public sealed class QueryReconstructionService
             $"recompiled paste differs (got '{recompiled}'; any-of '{fallback}')");
     }
 
+    /// <summary>Compares queries after canonicalizing the Quality property alias.</summary>
+    private bool EquivalentQuery(string? left, string? right) =>
+        left is not null && right is not null &&
+        (string.Equals(left, right, StringComparison.Ordinal) ||
+         string.Equals(
+             CanonicalizeQualityAliases(left),
+             CanonicalizeQualityAliases(right),
+             StringComparison.Ordinal));
+
+    private string CanonicalizeQualityAliases(string query)
+    {
+        var parts = new List<string>();
+        foreach (var (phrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        {
+            var normalized = excluded ? phrase : ItemPropertyTerms.NormalizeQualityAlias(phrase);
+            parts.Add(excluded
+                ? _engine.Syntax.FormatExclusion(normalized)
+                : _engine.Syntax.Quote(normalized));
+        }
+        return string.Join(" ", parts);
+    }
+
     /// <summary>
     /// A canonical planner may choose a different but equivalent fragment
     /// shape (family text vs a proven range). Compare the catalog mods the
     /// queries recall, not only the bytes.
     /// </summary>
-    private bool SameMods(string? left, string? right)
+    private bool SameModsAndQuality(string? left, string? right)
     {
         if (left is null || right is null) return false;
+        if (QualitySignature(left) != QualitySignature(right)) return false;
         var a = _engine.Explain(left).Mods
             .Select(m => m.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
         var b = _engine.Explain(right).Mods
             .Select(m => m.Id).OrderBy(id => id, StringComparer.Ordinal).ToList();
         return a.Count > 0 && a.SequenceEqual(b);
+    }
+
+    private string QualitySignature(string query)
+    {
+        var parts = new List<string>();
+        foreach (var (phrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        {
+            if (excluded) continue;
+            var hasQuality = ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out _);
+            parts.Add(hasQuality ? "q" : "n");
+        }
+        parts.Sort(StringComparer.Ordinal);
+        return string.Join("", parts);
     }
 
     private bool TryResolveGroup(
@@ -488,6 +619,7 @@ public sealed class QueryReconstructionService
         public List<WantedMod> Picks { get; } = [];
         public int Tokens { get; private set; }
         public bool HasMultiPick { get; private set; }
+        public bool AlsoMatchQuality { get; set; }
 
         public void Add(IReadOnlyList<WantedMod> picks)
         {
@@ -525,6 +657,19 @@ public sealed class QueryReconstructionService
         return null;
     }
 
+    /// <summary>
+    /// Paste groups use a parenthesized class-prefix group followed by a
+    /// top-level `|`: `: (OtherClass)|fragment`. A class-scope anchor may
+    /// itself contain top-level alternation (`: Bow|Crossbow`), so a bare
+    /// `|` is not enough to identify a paste group.
+    /// </summary>
+    private static bool IsPasteGroupPhrase(string phrase)
+    {
+        if (!phrase.StartsWith(": (", StringComparison.Ordinal)) return false;
+        var separator = TopLevelSeparator(phrase);
+        return separator > 0 && phrase[..separator].EndsWith(')');
+    }
+
     /// <summary>Index of a top-level | in a class-prefixed group, or -1 for an anchor.</summary>
     private static int TopLevelSeparator(string phrase)
     {
@@ -550,7 +695,49 @@ public sealed class QueryReconstructionService
         return -1;
     }
 
-    public ReconstructedQuery Reconstruct(string query)
+    public ReconstructedQuery Reconstruct(string query) =>
+        ReconstructCore(query, null, null, detectAnchor: true);
+
+    /// <summary>
+    /// Reconstructs an All gear query whose anchor spans several classes but
+    /// has no per-class groups. The class anchor becomes a global class scope,
+    /// which is how simple mode produced the query.
+    /// </summary>
+    private ReconstructedWorkbench ReconstructSimpleClassScope(
+        string query, IReadOnlyList<string> classes)
+    {
+        foreach (var (rawPhrase, excluded) in Explainer.Tokenize(query, _engine.Syntax))
+        {
+            if (excluded) continue;
+            var phrase = ItemPropertyTerms.TryRemoveQualityAlternative(rawPhrase, out var without)
+                ? without
+                : rawPhrase;
+            if (!phrase.StartsWith(": ", StringComparison.Ordinal)) continue;
+            if (IsPasteGroupPhrase(phrase))
+                return ReconstructedWorkbench.Failed(
+                    "this multi-class paste has per-class groups and cannot be represented as an All gear class scope");
+        }
+
+        var scope = new ClassScope { Included = classes.ToList() };
+        scope.Normalize();
+        var single = ReconstructCore(query, null, scope, detectAnchor: false);
+        if (!single.Ok)
+            return ReconstructedWorkbench.Failed(
+                single.Diagnostics.FirstOrDefault() ?? "reconstruction failed");
+        var slot = new ReconstructedSlot(
+            "global", "", single.Includes, single.MatchAll, single.AlsoMatchQuality);
+        var result = new ReconstructedWorkbench(
+            true, "simple", [slot], single.Excludes, single.ExternalIncludes, [], [],
+            ClassScope: scope);
+        var recompiled = result.Recompile(_engine);
+        if (recompiled is null || !EquivalentQuery(recompiled, query))
+            return ReconstructedWorkbench.Failed(
+                $"recompiled query differs (got '{recompiled}')");
+        return result;
+    }
+
+    private ReconstructedQuery ReconstructCore(
+        string query, string? fixedItemClass, ClassScope? fixedClassScope, bool detectAnchor)
     {
         if (!_engine.DataReady)
             return ReconstructedQuery.Failed(query, "fragment table is not loaded");
@@ -561,10 +748,13 @@ public sealed class QueryReconstructionService
         if (shape.Count > 0)
             return ReconstructedQuery.Failed(query, "invalid query shape: " + shape[0]);
 
-        var anchored = AnchorClasses(query);
-        if (anchored.Count > 1)
+        var anchored = detectAnchor ? AnchorClasses(query) : [];
+        if (detectAnchor && anchored.Count > 1)
             return ReconstructedQuery.Failed(query, "multi-class paste reconstruction is not in Phase 1");
-        var itemClass = anchored.Count == 1 ? anchored[0] : null;
+        var itemClass = detectAnchor
+            ? (anchored.Count == 1 ? anchored[0] : null)
+            : fixedItemClass;
+        var classScope = fixedClassScope;
 
         var includes = new List<WantedMod>();
         var excludes = new List<string>();
@@ -573,10 +763,21 @@ public sealed class QueryReconstructionService
         // pick, or applying it would collapse the duplicate.
         var used = new List<WantedMod>();
         var tokens = Explainer.Tokenize(query, _engine.Syntax).ToList();
-        var includeTerms = tokens
-            .Where(t => !t.Excluded && !t.Phrase.StartsWith(": ", StringComparison.Ordinal))
-            .Select(t => t.Phrase)
-            .ToList();
+        var sawQuality = false;
+        var includeTerms = new List<string>();
+        foreach (var (rawPhrase, excluded) in tokens)
+        {
+            if (excluded) continue;
+            var phrase = rawPhrase;
+            if (ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out var without))
+            {
+                sawQuality = true;
+                phrase = without;
+                if (phrase.Length == 0) continue;
+            }
+            if (!phrase.StartsWith(": ", StringComparison.Ordinal))
+                includeTerms.Add(phrase);
+        }
 
         // Imported class/rarity/base filters are not mod picks. Recognize them
         // before deciding whether the remaining include groups are any-of or
@@ -607,28 +808,35 @@ public sealed class QueryReconstructionService
         // must resolve to one pick (a family's variants are ORed inside it).
         var allOf = pickTerms.Count > 1;
 
-        foreach (var (phrase, excluded) in tokens)
+        foreach (var (rawPhrase, excluded) in tokens)
         {
-            if (!excluded && phrase.StartsWith(": ", StringComparison.Ordinal))
-                continue; // the class anchor is already resolved
-            if (!excluded && externalIncludes.Contains(phrase, StringComparer.Ordinal))
-                continue;
-
             if (excluded)
             {
-                if (!TryResolveSinglePick(phrase, itemClass, used, out var excludedPick,
+                if (!TryResolveSinglePick(rawPhrase, itemClass, used, out var excludedPick,
                         out _, new HashSet<string>(excludes, StringComparer.Ordinal)))
                 {
                     // Guide-applied exclusions are raw regex groups, not
                     // catalog picks. Preserve them verbatim so reapplying the
                     // string keeps the same exclusion.
-                    excludes.Add(RawExclusion.Encode(phrase));
+                    excludes.Add(RawExclusion.Encode(rawPhrase));
                     continue;
                 }
                 excludes.Add(excludedPick!.ModId);
                 used.Add(excludedPick);
                 continue;
             }
+
+            var phrase = rawPhrase;
+            if (ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out var without))
+            {
+                sawQuality = true;
+                phrase = without;
+                if (phrase.Length == 0) continue;
+            }
+            if (phrase.StartsWith(": ", StringComparison.Ordinal))
+                continue; // the class anchor is already resolved
+            if (externalIncludes.Contains(phrase, StringComparer.Ordinal))
+                continue;
 
             if (allOf)
             {
@@ -646,18 +854,33 @@ public sealed class QueryReconstructionService
             }
         }
 
-        var any = _engine.CompilePicks(includes, excludes, false, itemClass, externalIncludes);
-        var all = _engine.CompilePicks(includes, excludes, true, itemClass, externalIncludes);
-        var anyMatch = QueryEquivalence.Equivalent(any.Query, query, _engine.Syntax);
+        var any = _engine.CompilePicks(
+            includes, excludes, false, itemClass, externalIncludes, classScope,
+            alsoMatchQuality: sawQuality);
+        var all = _engine.CompilePicks(
+            includes, excludes, true, itemClass, externalIncludes, classScope,
+            alsoMatchQuality: sawQuality);
+        var anyMatch = EquivalentQuery(any.Query, query) ||
+                       QueryEquivalence.Equivalent(any.Query, query, _engine.Syntax) ||
+                       QueryEquivalence.Equivalent(
+                           CanonicalizeQualityAliases(any.Query),
+                           CanonicalizeQualityAliases(query),
+                           _engine.Syntax);
         var allMatch = includes.Count > 1 &&
-                       QueryEquivalence.Equivalent(all.Query, query, _engine.Syntax);
+                       (EquivalentQuery(all.Query, query) ||
+                        QueryEquivalence.Equivalent(all.Query, query, _engine.Syntax) ||
+                        QueryEquivalence.Equivalent(
+                            CanonicalizeQualityAliases(all.Query),
+                            CanonicalizeQualityAliases(query),
+                            _engine.Syntax));
         if (!anyMatch && !allMatch)
             return ReconstructedQuery.Failed(query,
                 $"recompiled query differs (any: '{any.Query}'; all: '{all.Query}')");
 
         return new ReconstructedQuery(
             true, query, itemClass is null ? "simple" : "advanced",
-            itemClass, includes, excludes, !anyMatch && allMatch, [], externalIncludes);
+            itemClass, includes, excludes, !anyMatch && allMatch, [], externalIncludes,
+            AlsoMatchQuality: sawQuality, ClassScope: classScope);
     }
 
     /// <summary>Literal item metadata prefixes are imported terms, never mod picks.</summary>

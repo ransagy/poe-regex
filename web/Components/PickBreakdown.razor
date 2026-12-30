@@ -29,7 +29,8 @@
             var blocks = Model.ScopeBlocks(variant.SlotId, variant.Index);
             var focused = State.FocusedSlot == variant.SlotId &&
                           State.ActiveVariantIndex(variant.SlotId) == variant.Index;
-            var count = crit.Included.Count + crit.Excluded.Count;
+            var count = crit.Included.Count + crit.Excluded.Count +
+                        (crit.AlsoMatchQuality ? 1 : 0);
             var classLabel = Engine.Classes.FirstOrDefault(c => c.Id == crit.ClassId)?.Name ?? crit.ClassId;
             var label = variant.SlotId is "weapon" or "offhand"
                 ? $"{SearchModel.SlotLabel(variant.SlotId)} · {classLabel}"
@@ -58,6 +59,10 @@
                     }
                 </div>
                 @PickList(variant, crit, blocks, Engine.ModsForClass(crit.ClassId))
+                @if (crit.AlsoMatchQuality)
+                {
+                    @QualityRow(variant.SlotId, variant.Index)
+                }
             </div>
         }
         @if (State.ActiveVariants().Count > 0 &&
@@ -73,7 +78,8 @@
     }
     else if (!State.Global.ClassScope.IsEmpty ||
              State.Global.Included.Count > 0 ||
-             State.Global.Excluded.Any(e => !RawExclusion.IsRaw(e)))
+             State.Global.Excluded.Any(e => !RawExclusion.IsRaw(e)) ||
+             State.Global.AlsoMatchQuality)
     {
         @if (Model.Anchor is { } anchor)
         {
@@ -105,6 +111,10 @@
                 </div>
                 @PickList(null, State.Global, Model.ScopeBlocks(null), Engine.PlayableMods())
             </div>
+        }
+        @if (State.Global.AlsoMatchQuality)
+        {
+            @QualityRow(null, null)
         }
     }
     @if (State.ExternalIncludes.Count > 0 || ImportedAnyOf().Count > 0 ||
@@ -182,9 +192,11 @@
     }
 
     private bool HasPicks => State.Mode == "advanced"
-        ? State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0 ||
+        ? State.ActiveVariants().Count > 0 ||
+          State.ExternalIncludes.Count > 0 ||
           ImportedAnyOf().Count > 0 || ImportedExclusions().Count > 0
-        : State.Global.Included.Count + State.Global.Excluded.Count > 0 ||
+        : State.Global.AlsoMatchQuality ||
+          State.Global.Included.Count + State.Global.Excluded.Count > 0 ||
           !State.Global.ClassScope.IsEmpty;
 
     protected override void OnParametersSet()
@@ -202,6 +214,67 @@
     {
         if (_subscribed is not null) _subscribed.HotChanged -= Repaint;
     }
+
+    private RenderFragment QualityRow(string? slot, int? variant) => __builder =>
+    {
+        var info = Model.QualityFor(slot, variant);
+        var scopeKey = SearchModel.ScopeKey(slot, variant);
+        var rowId = slot is null ? "quality-row" : $"quality-row-{scopeKey}";
+        var removeId = slot is null ? "quality-remove" : $"quality-remove-{scopeKey}";
+        var warningId = slot is null
+            ? "quality-size-warning"
+            : $"quality-size-warning-{scopeKey}";
+        var hot = Model.IsQualityHotFor(slot, variant);
+        if (slot is null)
+        {
+            <div class="bd-sec bd-quality @(hot ? "hot" : "")" id="@rowId"
+                 @onmouseenter="() => Model.HotQualityFor(slot, variant)" @onmouseleave="Model.Cool">
+                <div class="bd-head">
+                    <span class="bd-name">Quality (any)</span><span class="bd-sub bd-quality-summary"> · @info.Summary</span>
+                    @if (!ReadOnly)
+                    {
+                        <button type="button" class="bd-x" id="@removeId"
+                                title="Stop matching quality items"
+                                aria-label="Stop matching quality items"
+                                @onclick="() => State.SetAlsoMatchQuality(slot, false, variant)">×</button>
+                    }
+                </div>
+                <p class="bd-note">Exclusions still apply to quality items.</p>
+                @if (Model.QualityWarning is { } warning)
+                {
+                    <p class="bd-warn" id="@warningId">@warning</p>
+                }
+            </div>
+        }
+        else
+        {
+            @* Keep per-slot Quality visually attached to its slot block:
+               same list indentation/row rhythm as picks, no nested section. *@
+            <ul class="bd-list">
+                <li class="bd-row bd-quality-row bd-quality @(ReadOnly ? "ro" : "") @(hot ? "hot" : "")"
+                    id="@rowId"
+                    @onmouseenter="() => Model.HotQualityFor(slot, variant)" @onmouseleave="Model.Cool">
+                    <span class="bd-what">
+                        <span class="bd-label">
+                            <span class="bd-text">Quality (any) · @info.Summary</span>
+                        </span>
+                        <span class="bd-detail bd-note">Exclusions still apply to quality items.</span>
+                        @if (Model.QualityWarning is { } warning)
+                        {
+                            <span class="bd-detail bd-warn" id="@warningId">@warning</span>
+                        }
+                    </span>
+                    @if (!ReadOnly)
+                    {
+                        <button type="button" class="bd-x" id="@removeId"
+                                title="Stop matching quality items"
+                                aria-label="Stop matching quality items"
+                                @onclick="() => State.SetAlsoMatchQuality(slot, false, variant)">×</button>
+                    }
+                </li>
+            </ul>
+        }
+    };
 
     private RenderFragment PickList(
         SlotVariantSelection? variant, SlotCriteria crit, List<int> scopeBlocks,

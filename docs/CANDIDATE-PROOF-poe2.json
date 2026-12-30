@@ -3,9 +3,9 @@
   "dataVersion": "1.0.0.5.3",
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
-  "generatedAt": "2026-12-18 10:19:54Z",
+  "generatedAt": "2026-12-30 09:16:07Z",
   "matrix": "CANDIDATE-MATRIX-poe2.html",
-  "matrixSha256": "4264a35cd51db9aebbec838b66fa505884ad756edb42407b7aacfaf329a7a678",
+  "matrixSha256": "3e0d8ca1e61e23683650387a293c8bd10a2a0aa5c6805f37b16f651d2ba00e62",
   "checkedScopes": 4705,
   "workScopes": 4705,
   "coveredKeys": [

@@ -9,7 +9,8 @@ public sealed record PasteSlotCriterion(
     string ItemClass,
     IReadOnlyList<ModifierRequirement> Includes,
     string Label,
-    IReadOnlyList<IReadOnlyList<ModifierRequirement>>? RequiredGroups = null)
+    IReadOnlyList<IReadOnlyList<ModifierRequirement>>? RequiredGroups = null,
+    bool AlsoMatchQuality = false)
 {
     public bool MatchAll => RequiredGroups is { Count: > 0 };
 }
@@ -101,10 +102,13 @@ public sealed class PasteComposer
         {
             var ordered = group.OrderBy(s => s.Label, StringComparer.Ordinal).ToList();
             var label = string.Join(", ", ordered.Select(s => s.Label).Distinct(StringComparer.Ordinal));
-            var contributing = ordered.Where(s => s.Includes.Count > 0 || s.MatchAll).ToList();
+            var contributing = ordered
+                .Where(s => s.Includes.Count > 0 || s.MatchAll || s.AlsoMatchQuality).ToList();
+            var quality = ordered.Any(s => s.AlsoMatchQuality);
             if (contributing.Count == 1 && contributing[0].MatchAll)
             {
-                merged.Add(new PasteSlotCriterion(group.Key, [], label, contributing[0].RequiredGroups));
+                merged.Add(new PasteSlotCriterion(
+                    group.Key, [], label, contributing[0].RequiredGroups, quality));
                 continue;
             }
             // Two same-class slots cannot each require all of their own mods in one paste.
@@ -117,7 +121,7 @@ public sealed class PasteComposer
             var includes = ordered
                 .SelectMany(s => s.Includes.Concat(s.RequiredGroups?.SelectMany(g => g) ?? []))
                 .Distinct().ToList();
-            merged.Add(new PasteSlotCriterion(group.Key, includes, label));
+            merged.Add(new PasteSlotCriterion(group.Key, includes, label, null, quality));
         }
         merged.Sort((a, b) => string.CompareOrdinal(a.ItemClass, b.ItemClass));
         merged = merged.Select(NormalizeSlotRanges).ToList();
@@ -127,12 +131,17 @@ public sealed class PasteComposer
 
         // A single class needs no grouping, so keep the same compact
         // `": <anchor>"` form as the single-slot compiler.
-        var anchorInner = scope.Count == 1
-            ? ": " + ClassAlternation.Build(_corpus, scope)
-            : ": (" + ClassAlternation.Build(_corpus, scope) + ")";
-        var anchorDiag = _corpus.Syntax.ValidateFragment(anchorInner);
-        if (anchorDiag is not null) diagnostics.Add(anchorDiag);
-        ValidateAnchor(anchorInner, scope, diagnostics);
+        var anchorInner = scope.Count == 0
+            ? ""
+            : scope.Count == 1
+                ? ": " + ClassAlternation.Build(_corpus, scope)
+                : ": (" + ClassAlternation.Build(_corpus, scope) + ")";
+        if (scope.Count > 0)
+        {
+            var anchorDiag = _corpus.Syntax.ValidateFragment(anchorInner);
+            if (anchorDiag is not null) diagnostics.Add(anchorDiag);
+            ValidateAnchor(anchorInner, scope, diagnostics);
+        }
 
         var plans = BuildGroupPlans(merged);
         var baseBuild = BuildPlan(
@@ -187,7 +196,8 @@ public sealed class PasteComposer
         IReadOnlyList<string> Targets,
         IReadOnlyList<ModifierRequirement> Includes,
         string Label,
-        IReadOnlyList<IReadOnlyList<ModifierRequirement>>? RequiredGroups = null)
+        IReadOnlyList<IReadOnlyList<ModifierRequirement>>? RequiredGroups = null,
+        bool AlsoMatchQuality = false)
     {
         public bool MatchAll => RequiredGroups is { Count: > 0 };
     }
@@ -202,7 +212,8 @@ public sealed class PasteComposer
     private List<GroupPlan> BuildGroupPlans(IReadOnlyList<PasteSlotCriterion> merged)
     {
         var plans = new List<GroupPlan>();
-        foreach (var bucket in merged.Where(s => s.Includes.Count > 0 || s.MatchAll)
+        foreach (var bucket in merged
+                     .Where(s => s.Includes.Count > 0 || s.MatchAll || s.AlsoMatchQuality)
                      .GroupBy(CriterionKey, StringComparer.Ordinal))
         {
             var first = bucket.First();
@@ -210,7 +221,8 @@ public sealed class PasteComposer
                 bucket.Select(s => s.ItemClass).OrderBy(x => x, StringComparer.Ordinal).ToList(),
                 first.Includes.Distinct().ToList(),
                 string.Join(", ", bucket.Select(s => s.Label).OrderBy(x => x, StringComparer.Ordinal)),
-                first.MatchAll ? first.RequiredGroups : null));
+                first.MatchAll ? first.RequiredGroups : null,
+                first.AlsoMatchQuality));
         }
         return plans;
     }
@@ -226,7 +238,9 @@ public sealed class PasteComposer
         var diagnostics = new List<CompilerDiagnostic>();
         var groups = new List<PasteGroup>();
         var unresolved = 0;
-        var blocks = new List<string> { _corpus.Syntax.Quote(anchorInner) };
+        var blocks = new List<string>();
+        if (scope.Count > 0)
+            blocks.Add(_corpus.Syntax.Quote(anchorInner));
         foreach (var plan in plans)
         {
             var required = plan.MatchAll
@@ -259,18 +273,28 @@ public sealed class PasteComposer
                             sources.AddRange(ids);
                     }
                 }
-                if (frags.Count == 0 && rawFrags.Count == 0) continue;
+                if (frags.Count == 0 && rawFrags.Count == 0 && !plan.AlsoMatchQuality) continue;
                 var terms = CompactionEngine.FactorCommonPrefixes(frags).ToList();
                 terms.AddRange(rawFrags);
+                var termPart = string.Join("|", terms);
                 var others = scope.Where(c => !plan.Targets.Contains(c, StringComparer.Ordinal)).ToList();
                 var token = others.Count > 0
-                    ? ": (" + ClassAlternation.Build(_corpus, others) + ")|" + string.Join("|", terms)
-                    : string.Join("|", terms);
-                var tokenDiag = _corpus.Syntax.ValidateFragment(token);
-                if (tokenDiag is not null) diagnostics.Add(tokenDiag);
-                groups.Add(new PasteGroup(plan.Label, plan.Targets, token));
-                blocks.Add(_corpus.Syntax.Quote(token));
-                if (validateRecall)
+                    ? ": (" + ClassAlternation.Build(_corpus, others) + ")" +
+                      (termPart.Length > 0 ? "|" + termPart : "")
+                    : termPart;
+                if (token.Length == 0 && !plan.AlsoMatchQuality) continue;
+                if (token.Length > 0)
+                {
+                    var tokenDiag = _corpus.Syntax.ValidateFragment(token);
+                    if (tokenDiag is not null) diagnostics.Add(tokenDiag);
+                }
+                var emitted = plan.AlsoMatchQuality
+                    ? ItemPropertyTerms.AddQualityAlternative(token)
+                    : token;
+                if (emitted.Length == 0) continue;
+                groups.Add(new PasteGroup(plan.Label, plan.Targets, emitted));
+                blocks.Add(_corpus.Syntax.Quote(emitted));
+                if (validateRecall && sources.Count > 0)
                     ValidateGroupRecall(
                         token, plan.Targets,
                         sources.Distinct(StringComparer.Ordinal).ToList(),
@@ -359,6 +383,7 @@ public sealed class PasteComposer
 
     private bool CanUnion(GroupPlan plan) =>
         !plan.MatchAll &&
+        !plan.AlsoMatchQuality &&
         plan.Includes.Count > 0 &&
         plan.Includes.All(req =>
             _corpus.FindMod(req.Value) is { } mod &&
@@ -430,6 +455,7 @@ public sealed class PasteComposer
 
     private static string PlanKey(GroupPlan plan) =>
         string.Join(",", plan.Targets) + "\u0001" + plan.Label + "\u0001" +
+        (plan.AlsoMatchQuality ? "q" : "n") + "\u0001" +
         string.Join("\u0002", plan.Includes.Select(RequirementKeyForCache));
 
     private static string PlanSetKey(IReadOnlyList<GroupPlan> plans) =>
@@ -437,7 +463,8 @@ public sealed class PasteComposer
 
     private GroupPlan? MergePlansCore(IReadOnlyList<GroupPlan> plans)
     {
-        if (plans.Count < 2 || plans.Any(plan => plan.MatchAll)) return null;
+        if (plans.Count < 2 || plans.Any(plan => plan.MatchAll || plan.AlsoMatchQuality))
+            return null;
         var requirements = plans.SelectMany(plan => plan.Includes).ToList();
         if (requirements.Count == 0 ||
             requirements.Any(req => req.IsRegex || _corpus.FindMod(req.Value) is null))
@@ -605,7 +632,8 @@ public sealed class PasteComposer
                     MaxValue: constraint.Intervals.Count == 0 ? null : constraint.Max,
                     RangeModIds: constraint.MemberIds));
         }
-        return new PasteSlotCriterion(slot.ItemClass, requirements, slot.Label);
+        return new PasteSlotCriterion(
+            slot.ItemClass, requirements, slot.Label, AlsoMatchQuality: slot.AlsoMatchQuality);
     }
 
     /// <summary>
@@ -680,7 +708,8 @@ public sealed class PasteComposer
             foreach (var item in items)
             {
                 result[item.Index] = new PasteSlotCriterion(
-                    item.Slot.ItemClass, [unionReq], item.Slot.Label);
+                    item.Slot.ItemClass, [unionReq], item.Slot.Label,
+                    AlsoMatchQuality: item.Slot.AlsoMatchQuality);
             }
         }
         return result;
@@ -780,14 +809,15 @@ public sealed class PasteComposer
         static string Join(IEnumerable<string> keys) => string.Join("\n",
             keys.Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal));
 
+        var quality = s.AlsoMatchQuality ? "q\u0002" : "n\u0002";
         if (s.MatchAll)
         {
             var groups = s.RequiredGroups!
                 .Select(g => Join(g.Select(RequirementKey)))
                 .OrderBy(g => g, StringComparer.Ordinal);
-            return "all\u0002" + string.Join("\u0002", groups);
+            return quality + "all\u0002" + string.Join("\u0002", groups);
         }
-        return Join(s.Includes.Select(RequirementKey));
+        return quality + Join(s.Includes.Select(RequirementKey));
     }
 
     /// <summary>

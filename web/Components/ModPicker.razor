@@ -48,6 +48,7 @@
             </HelpTip>
         </span>
     </div>
+    <ItemPropertiesToggle State="State" Slot="@Scope" />
     <div class="glyph-legend" aria-label="Picker symbol legend">
         <span class="legend-add"><b>+</b> Add</span>
         <span class="legend-picked"><b>✓</b> Selected</span>
@@ -766,7 +767,8 @@
             _bulkLimit = 250;
             return;
         }
-        var preview = SlotBudget.Preview(Engine, crit, ScopeClassId, picks, State.ExternalIncludes);
+        var preview = SlotBudget.Preview(
+            Engine, crit, ScopeClassId, picks, State.ExternalIncludes, crit.AlsoMatchQuality);
         _bulkLength = preview.Length;
         _bulkLimit = preview.Limit;
         _bulkOverflow = preview.Exceeded;

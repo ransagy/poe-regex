@@ -9,12 +9,15 @@ public sealed record SavedPick(string Name, DateTimeOffset SavedAt, WorkbenchSna
 {
     public int PickCount =>
         Snapshot.Global.Included.Count + Snapshot.Global.Excluded.Count +
+        (Snapshot.Global.AlsoMatchQuality ? 1 : 0) +
         (Snapshot.Global.ClassScope?.Included.Count ?? 0) +
         (Snapshot.Global.ClassScope?.Excluded.Count ?? 0) +
         (Snapshot.ExternalIncludes?.Count ?? 0) +
         (Snapshot.SlotVariants is { Count: > 0 } variants
-            ? variants.Values.SelectMany(v => v).Sum(c => c.Included.Count + c.Excluded.Count)
-            : Snapshot.Slots.Values.Sum(c => c.Included.Count + c.Excluded.Count));
+            ? variants.Values.SelectMany(v => v).Sum(c =>
+                c.Included.Count + c.Excluded.Count + (c.AlsoMatchQuality ? 1 : 0))
+            : Snapshot.Slots.Values.Sum(c =>
+                c.Included.Count + c.Excluded.Count + (c.AlsoMatchQuality ? 1 : 0)));
 }
 
 /// <summary>Captures picks as a detached copy and packs them into a share-link fragment.</summary>

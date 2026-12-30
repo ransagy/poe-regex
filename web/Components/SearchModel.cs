@@ -23,10 +23,27 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     public int Length { get; private set; }
     public int Limit { get; private set; } = 250;
     public bool Over => Length > Limit;
+    public bool NearLimit => Limit > 0 && Length >= Limit - 20;
     public MultiPasteResult? Paste { get; private set; }
     public IReadOnlyList<Block> Blocks => _blocks;
     public IReadOnlyList<RulerSegment> RulerSegments => _ruler;
     public Block? Anchor { get; private set; }
+
+    /// <summary>Aggregate Quality info across the current query (All gear uses this row).</summary>
+    public sealed record QualityInfo(int Blocks, int Cost, bool Only, string Summary);
+
+    public int QualityBlocks { get; private set; }
+    public int QualityCost { get; private set; }
+    public bool QualityOnly { get; private set; }
+    public bool HasQuality => QualityBlocks > 0;
+    public string QualitySummary => QualityOnly
+        ? $"{QualityCost} chars (quality only)"
+        : $"+6 chars × {QualityBlocks} {(QualityBlocks == 1 ? "block" : "blocks")} = +{QualityCost}";
+    public string? QualityWarning => Over
+        ? $"Over the {Limit}-character limit by {Length - Limit}."
+        : NearLimit
+            ? $"{Length} of {Limit} characters — close to the limit."
+            : null;
 
     /// <summary>Raised when the hover highlight moves, so every view showing blocks can repaint.</summary>
     public event Action? HotChanged;
@@ -37,6 +54,9 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     private List<string> _excludeOrder = [];
     private List<string> _externalOrder = [];
     private readonly List<Block> _externalBlocks = [];
+    private readonly List<int> _qualityBlocks = [];
+    private readonly Dictionary<int, int> _blockQualityCost = [];
+    private readonly Dictionary<int, bool> _blockQualityOnly = [];
     private readonly Dictionary<string, List<int>> _scopeBlocks = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Scope, WantedMod Pick), int> _pickBlock = [];
     private readonly Dictionary<int, List<int>> _segmentsByBlock = [];
@@ -81,7 +101,13 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
     {
         _blocks = [];
         _externalBlocks.Clear();
+        _qualityBlocks.Clear();
+        _blockQualityCost.Clear();
+        _blockQualityOnly.Clear();
         Anchor = null;
+        QualityBlocks = 0;
+        QualityCost = 0;
+        QualityOnly = false;
         if (Query.Length == 0) return;
         var tokens = Explainer.Tokenize(Query, engine.Syntax).ToList();
         var texts = tokens.Select(t => t.Excluded ? engine.Syntax.FormatExclusion(t.Phrase) : engine.Syntax.Quote(t.Phrase)).ToList();
@@ -93,10 +119,46 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         for (var i = 0; i < tokens.Count; i++)
         {
             var cost = texts[i].Length + (i > 0 ? 1 : 0);
+            var phrase = tokens[i].Phrase;
+            var hasQuality = false;
+            var qualityOnly = false;
+            var withoutQuality = phrase;
+            if (!tokens[i].Excluded &&
+                ItemPropertyTerms.TryRemoveQualityAlternative(phrase, out withoutQuality))
+            {
+                hasQuality = true;
+                qualityOnly = withoutQuality.Length == 0;
+            }
+            var advancedGroup = advanced && i >= 1 && i - 1 < _groups.Count;
+            if (hasQuality)
+            {
+                var contribution = qualityOnly
+                    ? texts[i].Length
+                    : phrase.Length - withoutQuality.Length;
+                _qualityBlocks.Add(i);
+                _blockQualityCost[i] = contribution;
+                _blockQualityOnly[i] = qualityOnly;
+                QualityBlocks++;
+                if (qualityOnly)
+                {
+                    QualityOnly = true;
+                    QualityCost += contribution;
+                }
+                else
+                {
+                    QualityCost += contribution;
+                }
+            }
+
             string role, label;
             var classScopeBlock = !advanced && !state.Global.ClassScope.IsEmpty &&
-                i == 0 && tokens[i].Phrase.StartsWith(": ", StringComparison.Ordinal);
-            if (classScopeBlock)
+                i == 0 && phrase.StartsWith(": ", StringComparison.Ordinal);
+            if (qualityOnly && !advancedGroup)
+            {
+                role = "quality";
+                label = "Quality (any)";
+            }
+            else if (classScopeBlock)
             {
                 role = "anchor";
                 label = tokens[i].Excluded ? "Excluded item classes" : "Item classes";
@@ -120,12 +182,13 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
                 label = "Imported term";
                 _externalBlocks.Add(new Block(i, role, texts[i], cost, label));
             }
-            else if (advanced && i == 0)
+            else if (advanced && i == 0 &&
+                     phrase.StartsWith(": ", StringComparison.Ordinal))
             {
                 role = "anchor";
                 label = "Item classes";
             }
-            else if (advanced && i - 1 < _groups.Count)
+            else if (advancedGroup)
             {
                 role = "inc";
                 label = string.Join(" + ", state.ActiveVariants()
@@ -205,14 +268,15 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             if (split is not null && block.Index == split.BlockIndex)
             {
                 var total = split.Weights.Sum();
-                var remaining = block.Cost;
+                var baseCost = block.Cost - split.QualityCost;
+                var remaining = baseCost;
                 for (var i = 0; i < split.Weights.Count; i++)
                 {
                     var left = split.Weights.Count - i - 1;
                     var cost = i == split.Weights.Count - 1
                         ? remaining
                         : Math.Max(1, (int)Math.Round(
-                            (double)block.Cost * split.Weights[i] / total,
+                            (double)baseCost * split.Weights[i] / total,
                             MidpointRounding.AwayFromZero));
                     cost = Math.Min(cost, Math.Max(1, remaining - left));
                     remaining -= cost;
@@ -220,6 +284,10 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
                         _ruler.Count, block.Index, block.Role, cost,
                         split.Labels[i], split.Picks[i]));
                 }
+                if (split.QualityCost > 0)
+                    AddSegment(new RulerSegment(
+                        _ruler.Count, block.Index, "quality", split.QualityCost,
+                        "Quality (any)", []));
                 continue;
             }
             AddSegment(new RulerSegment(
@@ -245,7 +313,8 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         int BlockIndex,
         IReadOnlyList<int> Weights,
         IReadOnlyList<string> Labels,
-        IReadOnlyList<IReadOnlyList<WantedMod>> Picks);
+        IReadOnlyList<IReadOnlyList<WantedMod>> Picks,
+        int QualityCost);
 
     /// <summary>
     /// Splits the single simple any-of block using the same fragments and
@@ -273,6 +342,12 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         if (factored.Count < 2) return null;
         var inner = string.Join("|", factored.Select(f => f.Text));
         var blockInner = block.Text.Length >= 2 ? block.Text[1..^1] : block.Text;
+        var qualityCost = 0;
+        if (ItemPropertyTerms.TryRemoveQualityAlternative(blockInner, out var withoutQuality))
+        {
+            qualityCost = blockInner.Length - withoutQuality.Length;
+            blockInner = withoutQuality;
+        }
         if (!string.Equals(inner, blockInner, StringComparison.Ordinal)) return null;
 
         // Union picks that share a factored alternative (or an identical
@@ -295,7 +370,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             if (!weights.ContainsKey(root)) order.Add(root);
             weights[root] = weights.GetValueOrDefault(root) + alt.Text.Length + 1;
         }
-        if (order.Count < 2 || block.Cost < order.Count) return null;
+        if (order.Count < 2 || block.Cost - qualityCost < order.Count) return null;
 
         var groups = order.Select(root => (root, picks: picks
                 .Where((_, i) => Find(i) == root)
@@ -305,7 +380,8 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
             block.Index,
             groups.Select(g => weights[g.root]).ToList(),
             groups.Select(g => string.Join(" + ", g.picks.Select(PickLabel))).ToList(),
-            groups.Select(g => (IReadOnlyList<WantedMod>)g.picks).ToList());
+            groups.Select(g => (IReadOnlyList<WantedMod>)g.picks).ToList(),
+            qualityCost);
     }
 
     private string PickLabel(WantedMod pick)
@@ -368,7 +444,7 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         var classScope = classless ? crit.ClassScope : null;
         return engine.CompilePicksOptimized(
             crit.Included, crit.Excluded, crit.MatchAll, cls,
-            state.ExternalIncludes, classScope).Picks;
+            state.ExternalIncludes, classScope, crit.AlsoMatchQuality).Picks;
     }
 
     /// <summary>
@@ -416,6 +492,61 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
 
     /// <summary>True when this pick owns a hot ruler segment (simple any-of).</summary>
     public bool IsPickHot(WantedMod pick) => _hotPicks.Contains(pick);
+
+    public QualityInfo QualityFor(string? slot, int? variant = null)
+    {
+        if (slot is null && state.Mode != "advanced")
+        {
+            var blocks = _qualityBlocks.Count;
+            var cost = _qualityBlocks.Sum(i => _blockQualityCost.GetValueOrDefault(i));
+            var only = blocks > 0 &&
+                       _qualityBlocks.All(i => _blockQualityOnly.GetValueOrDefault(i));
+            return new QualityInfo(
+                blocks, cost, only,
+                only
+                    ? $"{cost} chars (quality only)"
+                    : $"+6 chars × {blocks} {(blocks == 1 ? "block" : "blocks")} = +{cost}");
+        }
+
+        var resolvedVariant = variant ??
+            (slot is null ? (int?)null : state.ActiveVariantIndex(slot));
+        var indices = QualityBlockIndices(slot, resolvedVariant);
+        var count = indices.Count;
+        var criteria = slot is null ? state.Global : state.CriteriaFor(slot, resolvedVariant);
+        if (slot is not null && criteria.Included.Count == 0 && count > 0)
+        {
+            var fullCost = indices.Sum(i => _blocks[i].Text.Length);
+            return new QualityInfo(count, fullCost, true, $"{fullCost} chars (quality only)");
+        }
+        var total = indices.Sum(i => _blockQualityCost.GetValueOrDefault(i));
+        var standalone = count > 0 &&
+                         indices.All(i => _blockQualityOnly.GetValueOrDefault(i));
+        return new QualityInfo(
+            count, total, standalone,
+            standalone
+                ? $"{total} chars (quality only)"
+                : $"+6 chars × {count} {(count == 1 ? "block" : "blocks")} = +{total}");
+    }
+
+    public IReadOnlyList<int> QualityBlockIndices(string? slot, int? variant = null)
+    {
+        if (slot is null && state.Mode != "advanced") return _qualityBlocks;
+        var resolvedVariant = variant ??
+            (slot is null ? (int?)null : state.ActiveVariantIndex(slot));
+        var key = ScopeKey(slot, resolvedVariant);
+        if (!_scopeBlocks.TryGetValue(key, out var scope)) return [];
+        return scope.Where(_blockQualityCost.ContainsKey).ToList();
+    }
+
+    public bool IsQualityHotFor(string? slot, int? variant = null) =>
+        QualityBlockIndices(slot, variant).Any(_hot.Contains);
+
+    public void HotQualityFor(string? slot, int? variant = null) =>
+        Hot(QualityBlockIndices(slot, variant));
+
+    public bool IsQualityHot => IsQualityHotFor(null);
+
+    public void HotQuality() => HotQualityFor(null);
 
     public void Hot(int index) => Hot([index]);
 
@@ -508,18 +639,20 @@ public sealed class SearchModel(EngineService engine, WorkbenchState state)
         if (state.Mode != "advanced")
             return (engine.CompilePicksOptimized(
                 state.Global.Included, state.Global.Excluded, state.Global.MatchAll, null,
-                state.ExternalIncludes).Result, null);
+                state.ExternalIncludes, state.Global.ClassScope,
+                state.Global.AlsoMatchQuality).Result, null);
 
-        var active = state.ActiveSlots();
+        var active = state.ActiveVariants();
         if (active.Count == 0) return (null, null);
         var paste = engine.Combine(
-            active.Select(s =>
+            active.Select(v =>
             {
-                var crit = state.CriteriaFor(s);
-                return ($"{s} ({crit.ClassId})", crit.ClassId,
-                    (IEnumerable<WantedMod>)crit.Included, crit.MatchAll);
+                var crit = v.Criteria;
+                return ($"{v.SlotId} ({crit.ClassId})", crit.ClassId,
+                    (IEnumerable<WantedMod>)crit.Included, crit.MatchAll,
+                    crit.AlsoMatchQuality);
             }),
-            active.SelectMany(s => state.CriteriaFor(s).Excluded)
+            active.SelectMany(v => v.Criteria.Excluded)
                 .Concat(state.Global.Excluded).Distinct(StringComparer.Ordinal),
             allowOverflow: true,
             externalIncludes: state.ExternalIncludes,

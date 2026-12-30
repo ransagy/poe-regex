@@ -20,12 +20,17 @@ Proof: `docs/CANDIDATE-PROOF-poe2.json`
 Table: `data/catalogs/poe2.fragments.json`
 
 The current table is `dataVersion: 1.0.0.5.3`. The catalog inputs are
-unchanged from 1.0.0.5.2, but the range tables were regenerated on the
+byte-identical to 1.0.0.5.2. The table and tier plans were regenerated on the
 consolidated tier-representation/optimizer branch with corrected first-roll
-spans for multi-roll lines and complete template union values. The exact
-fragments, class scopes, min-capability marks, and proof are unchanged; the
-shipped range tables now contain 6,179 `RangeFragments` and 914
-`TierRangePlans`.
+spans for multi-roll lines and complete template union values, and again when
+Quality property lines were added to the modeled corpus: the six multi-line
+entries now prove clean against foreign lines (including Quality) instead of
+matching them, and the Focus `% more Spell Damage` entry shortened from
+`1.*e sp` to `1.*e s` under `.`-does-not-cross-newline solver semantics. The
+shipped range tables now contain 6,179 `RangeFragments` and 914 `TierRangePlans`.
+The same table pass regenerated `MinCapable` for the new representation rules
+(PoE2 1,634 global / 25,645 class marks; PoE1 1,429 / 12,443), so no stale
+precomputed mark can contradict the live probe.
 
 ## Model and policy
 
@@ -43,6 +48,14 @@ shipped range tables now contain 6,179 `RangeFragments` and 914
   fragments may have 2 because the class anchor constrains them.
 - In-game safety fixtures are part of the oracle; unique, socketable, base,
   and skill text is still not a complete game-text model.
+- `Quality: +20%`, `Quality: +10%`, and `Quality: +17%` are modeled item
+  property lines in `UniversalLines`, so every exact-table fragment for both
+  games is proven not to match them. `lity:` is the shortest
+  property-specific fragment that matches the Quality lines and no other
+  modeled non-Quality text. The PoE1 exact fragments and tier plans are
+  unchanged apart from the regenerated `MinCapable` precompute and remain
+  strict under the expanded corpus; its proof/status were re-run with the
+  current solver (1,917/1,917 scopes, 0 failures).
 
 ## Target display
 
@@ -102,7 +115,9 @@ Examples:
 The strict pass is exact for the declared grammar and target display model
 (advanced item text, including ranged `roll(min-max)` forms). Multi-line mod
 text is matched line-by-line in game; its table entry uses a single-line
-fragment and is exempt from the whole-text foreign check.
+fragment and is still proven not to match any foreign line, including the
+modeled Quality property lines. The exact solver's `.` and character-wildcard
+transitions treat line breaks like .NET regex (`.` does not cross them).
 
 ## Non-game class pruning
 

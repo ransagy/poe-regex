@@ -700,7 +700,8 @@
                 _paste = Engine.Combine(
                     active.Select(v =>
                         ($"{v.SlotId} ({v.Criteria.ClassId})", v.Criteria.ClassId,
-                         (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll)),
+                         (IEnumerable<WantedMod>)v.Criteria.Included, v.Criteria.MatchAll,
+                         v.Criteria.AlsoMatchQuality)),
                     active.SelectMany(v => v.Criteria.Excluded)
                         .Concat(State.Global.Excluded).Distinct(StringComparer.Ordinal),
                     allowOverflow: true,
@@ -719,7 +720,8 @@
         // an anchor-only query (no chips) stays neutral.
         var chipsPicked = State.Mode == "simple"
             ? State.Global.Included.Count > 0 || State.Global.Excluded.Count > 0 ||
-              !State.Global.ClassScope.IsEmpty || State.ExternalIncludes.Count > 0
+              !State.Global.ClassScope.IsEmpty || State.ExternalIncludes.Count > 0 ||
+              State.Global.AlsoMatchQuality
             : State.ActiveVariants().Count > 0 || State.ExternalIncludes.Count > 0;
         _highlight = chipsPicked
             ? State.TestItems
@@ -741,7 +743,8 @@
         // allowOverflow: a picked string always keeps its value; over-budget
         // states render with the k/N meter instead of a placeholder.
         var result = Engine.CompilePicksOptimized(
-            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes, classScope).Result;
+            crit.Included, crit.Excluded, crit.MatchAll, itemClass, State.ExternalIncludes,
+            classScope, crit.AlsoMatchQuality).Result;
         return new TaskView(cardId, title, itemClass, result);
     }
 

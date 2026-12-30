@@ -401,14 +401,17 @@ public sealed class EngineService
         IEnumerable<string>? keywords = null,
         bool allowOverflow = false,
         IEnumerable<IEnumerable<ModifierRequirement>>? requiredGroups = null,
-        ClassScope? classScope = null)
+        ClassScope? classScope = null,
+        bool alsoMatchQuality = false)
     {
         var included = includes.ToList();
         var excluded = excludes.ToList();
         var keywordList = keywords?.ToList() ?? [];
         var groups = requiredGroups?
             .Select(g => (IReadOnlyList<ModifierRequirement>)g.ToList()).ToList() ?? [];
-        var key = CompileKey(included, excluded, keywordList, groups, itemClass, allowOverflow, classScope);
+        var key = CompileKey(
+            included, excluded, keywordList, groups, itemClass, allowOverflow, classScope,
+            alsoMatchQuality);
         return _compileCache.GetOrAdd(
             key,
             _ => new Lazy<CompileResult>(() => _compiler.Compile(new QuerySpecification
@@ -419,6 +422,7 @@ public sealed class EngineService
                 RequiredGroups = groups,
                 ExcludedModifiers = excluded,
                 Keywords = keywordList,
+                AlsoMatchQuality = alsoMatchQuality,
                 AllowOverflow = allowOverflow,
             }))).Value;
     }
@@ -430,9 +434,11 @@ public sealed class EngineService
         IReadOnlyList<IReadOnlyList<ModifierRequirement>> requiredGroups,
         string? itemClass,
         bool allowOverflow,
-        ClassScope? classScope) =>
+        ClassScope? classScope,
+        bool alsoMatchQuality) =>
         (itemClass is null ? "\0" : "\u0001" + itemClass) + "\u0001" +
         (allowOverflow ? "1" : "0") + "\u0001" +
+        (alsoMatchQuality ? "1" : "0") + "\u0001" +
         string.Join("\u0003", includes.Select(RequirementKey)) + "\u0004" +
         string.Join("\u0003", excludes.Select(RequirementKey)) + "\u0004" +
         string.Join("\u0003", keywords) + "\u0004" +
@@ -478,7 +484,8 @@ public sealed class EngineService
     /// <summary>Compiles picks the way a slot asks for them: one any-of block, or one block per pick when every pick is required.</summary>
     public CompileResult CompilePicks(
         IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
-        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null)
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null,
+        bool alsoMatchQuality = false)
     {
         if (matchAll && picks.Count > 1 && !IsAllOfFeasible(picks, itemClass))
         {
@@ -544,7 +551,8 @@ public sealed class EngineService
             keywords: externalIncludes,
             allowOverflow: true,
             requiredGroups: requiredGroups.Count > 0 ? requiredGroups : null,
-            classScope: classScope);
+            classScope: classScope,
+            alsoMatchQuality: alsoMatchQuality);
         if (result.Diagnostics.Any(d => d.Level == DiagnosticLevel.Error))
         {
             var error = result.Diagnostics.First(d => d.Level == DiagnosticLevel.Error);
@@ -565,7 +573,8 @@ public sealed class EngineService
     /// </summary>
     public OptimizedCompileResult CompilePicksOptimized(
         IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
-        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null)
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null,
+        bool alsoMatchQuality = false)
     {
         var excludesList = excludes.ToList();
         var externalList = externalIncludes?.ToList() ?? [];
@@ -576,13 +585,15 @@ public sealed class EngineService
         if (picks.Count == 1 && IsCanonicalBestTierPick(picks[0], itemClass))
         {
             var direct = CompilePicks(
-                picks, excludesList, matchAll, itemClass, externalList, classScope);
+                picks, excludesList, matchAll, itemClass, externalList, classScope,
+                alsoMatchQuality);
             return new OptimizedCompileResult(direct, picks.ToList());
         }
         // Exclusions/keywords are additive blocks for every candidate in a
         // scope, so the shortest representation depends only on the picks.
         var selectionKey = string.Join("\u0001",
             matchAll ? "all" : "any",
+            alsoMatchQuality ? "q" : "n",
             SelectionScopeKey(itemClass, classScope),
             string.Join("\u0003", picks.Select(PickSignature)));
         var bestPicks = _optimizedPicks.GetOrAdd(
@@ -593,10 +604,12 @@ public sealed class EngineService
                     (picks.Count <= 1 ||
                      picks.All(p => !p.IsNamePick && !p.IsTierRange)))
                     return picks.ToList();
-                return OptimizePicks(picks, [], matchAll, itemClass, [], classScope).Picks;
+                return OptimizePicks(
+                    picks, [], matchAll, itemClass, [], classScope, alsoMatchQuality).Picks;
             })).Value;
         var result = CompilePicks(
-            bestPicks, excludesList, matchAll, itemClass, externalList, classScope);
+            bestPicks, excludesList, matchAll, itemClass, externalList, classScope,
+            alsoMatchQuality);
         return new OptimizedCompileResult(result, bestPicks);
     }
 
@@ -606,13 +619,14 @@ public sealed class EngineService
     private OptimizedCompileResult OptimizePicks(
         IReadOnlyList<WantedMod> picks, IReadOnlyList<string> excludes, bool matchAll,
         string? itemClass, IReadOnlyList<string> externalIncludes, ClassScope? classScope,
-        bool allowUnion = true)
+        bool alsoMatchQuality = false, bool allowUnion = true)
     {
         if (!matchAll)
             picks = NormalizeSameFamilyAnyOfPicks(picks, itemClass);
         var current = picks.ToList();
         var bestResult = CompilePicks(
-            current, excludes, matchAll, itemClass, externalIncludes, classScope);
+            current, excludes, matchAll, itemClass, externalIncludes, classScope,
+            alsoMatchQuality);
         IReadOnlyList<WantedMod> bestPicks = current;
         if (bestResult.Query.Length == 0 &&
             bestResult.Diagnostics.Any(d => d.Level == DiagnosticLevel.Error))
@@ -647,7 +661,8 @@ public sealed class EngineService
                     {
                         if (SamePickList(combo, current)) return;
                         var result = CompilePicks(
-                            combo, excludes, matchAll, itemClass, externalIncludes, classScope);
+                            combo, excludes, matchAll, itemClass, externalIncludes, classScope,
+                            alsoMatchQuality);
                         if (result.Query.Length > 0 &&
                             result.Query.Length < bestResult.Query.Length)
                         {
@@ -680,7 +695,8 @@ public sealed class EngineService
                             var combo = bestPicks.ToList();
                             combo[i] = candidate;
                             var result = CompilePicks(
-                                combo, excludes, matchAll, itemClass, externalIncludes, classScope);
+                                combo, excludes, matchAll, itemClass, externalIncludes, classScope,
+                                alsoMatchQuality);
                             if (result.Query.Length > 0 &&
                                 result.Query.Length < bestResult.Query.Length)
                             {
@@ -702,7 +718,7 @@ public sealed class EngineService
             {
                 var alt = OptimizePicks(
                     alternative, excludes, matchAll, itemClass, externalIncludes, classScope,
-                    allowUnion: false);
+                    alsoMatchQuality, allowUnion: false);
                 if (alt.Result.Query.Length > 0 &&
                     alt.Result.Query.Length < bestResult.Query.Length)
                 {
@@ -722,15 +738,19 @@ public sealed class EngineService
     /// </summary>
     public IReadOnlyList<OptimizedCompileResult> CompilePicksCandidateSets(
         IReadOnlyList<WantedMod> picks, IEnumerable<string> excludes, bool matchAll, string? itemClass,
-        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null, int take = 4)
+        IEnumerable<string>? externalIncludes = null, ClassScope? classScope = null, int take = 4,
+        bool alsoMatchQuality = false)
     {
         var excludesList = excludes.ToList();
         var externalList = externalIncludes?.ToList() ?? [];
         if (!matchAll)
             picks = NormalizeSameFamilyAnyOfPicks(picks, itemClass);
-        return SelectCandidatePickSets(picks, matchAll, itemClass, classScope, take)
+        return SelectCandidatePickSets(
+                picks, matchAll, itemClass, classScope, take, alsoMatchQuality)
             .Select(set => new OptimizedCompileResult(
-                CompilePicks(set, excludesList, matchAll, itemClass, externalList, classScope), set))
+                CompilePicks(
+                    set, excludesList, matchAll, itemClass, externalList, classScope,
+                    alsoMatchQuality), set))
             .OrderBy(result => result.Result.Query.Length)
             .ThenBy(result => result.Result.Query, StringComparer.Ordinal)
             .Take(Math.Max(1, take))
@@ -739,10 +759,11 @@ public sealed class EngineService
 
     private IReadOnlyList<IReadOnlyList<WantedMod>> SelectCandidatePickSets(
         IReadOnlyList<WantedMod> picks, bool matchAll, string? itemClass,
-        ClassScope? classScope, int take)
+        ClassScope? classScope, int take, bool alsoMatchQuality = false)
     {
         var key = string.Join("\u0001",
             matchAll ? "all" : "any",
+            alsoMatchQuality ? "q" : "n",
             SelectionScopeKey(itemClass, classScope),
             take.ToString(System.Globalization.CultureInfo.InvariantCulture),
             string.Join("\u0003", picks.Select(PickSignature)));
@@ -755,7 +776,8 @@ public sealed class EngineService
                                    PickCandidates(p, itemClass).Count <= 1))
                     return [picks.ToList()];
                 return CompilePicksCandidateSetsCore(
-                        picks, [], [], matchAll, itemClass, classScope, take, allowUnion: true)
+                        picks, [], [], matchAll, itemClass, classScope, take,
+                        alsoMatchQuality, allowUnion: true)
                     .Select(result => (IReadOnlyList<WantedMod>)result.Picks.ToList())
                     .ToList();
             })).Value;
@@ -764,10 +786,11 @@ public sealed class EngineService
     private IReadOnlyList<OptimizedCompileResult> CompilePicksCandidateSetsCore(
         IReadOnlyList<WantedMod> picks, IReadOnlyList<string> excludesList,
         IReadOnlyList<string> externalList, bool matchAll, string? itemClass,
-        ClassScope? classScope, int take, bool allowUnion)
+        ClassScope? classScope, int take, bool alsoMatchQuality, bool allowUnion)
     {
         var standard = CompilePicks(
-            picks, excludesList, matchAll, itemClass, externalList, classScope);
+            picks, excludesList, matchAll, itemClass, externalList, classScope,
+            alsoMatchQuality);
         if (standard.Query.Length == 0 &&
             standard.Diagnostics.Any(d => d.Level == DiagnosticLevel.Error))
             return [];
@@ -786,7 +809,8 @@ public sealed class EngineService
         void Add(IReadOnlyList<WantedMod> combo)
         {
             var result = CompilePicks(
-                combo, excludesList, matchAll, itemClass, externalList, classScope);
+                combo, excludesList, matchAll, itemClass, externalList, classScope,
+                alsoMatchQuality);
             if (result.Query.Length > 0 && seen.Add(result.Query))
                 results.Add(new OptimizedCompileResult(result, combo.ToList()));
         }
@@ -817,7 +841,8 @@ public sealed class EngineService
         else
         {
             var best = OptimizePicks(
-                picks, excludesList, matchAll, itemClass, externalList, classScope);
+                picks, excludesList, matchAll, itemClass, externalList, classScope,
+                alsoMatchQuality);
             Add(best.Picks);
             for (var i = 0; i < best.Picks.Count; i++)
             {
@@ -837,7 +862,8 @@ public sealed class EngineService
             {
                 foreach (var alt in CompilePicksCandidateSetsCore(
                              alternative, excludesList, externalList, matchAll, itemClass,
-                             classScope, Math.Max(take, 4), allowUnion: false))
+                             classScope, Math.Max(take, 4), alsoMatchQuality,
+                             allowUnion: false))
                 {
                     if (seen.Add(alt.Result.Query)) results.Add(alt);
                 }
@@ -2205,8 +2231,10 @@ public sealed class EngineService
         IEnumerable<string> excludes,
         bool allowOverflow = false,
         IEnumerable<string>? externalIncludes = null,
-        bool optimize = false) =>
-        Combine(slots.Select(s => (s.Label, s.ClassId, s.Includes, false)),
+        bool optimize = false,
+        bool alsoMatchQuality = false) =>
+        Combine(
+            slots.Select(s => (s.Label, s.ClassId, s.Includes, false, alsoMatchQuality)),
             excludes, allowOverflow, externalIncludes, optimize);
 
     /// <summary>As above; a MatchAll slot requires every pick, each as its own group.</summary>
@@ -2215,12 +2243,25 @@ public sealed class EngineService
         IEnumerable<string> excludes,
         bool allowOverflow = false,
         IEnumerable<string>? externalIncludes = null,
+        bool optimize = false,
+        bool alsoMatchQuality = false) =>
+        Combine(
+            slots.Select(s => (s.Label, s.ClassId, s.Includes, s.MatchAll, alsoMatchQuality)),
+            excludes, allowOverflow, externalIncludes, optimize);
+
+    /// <summary>Per-slot Quality flags, one per slot criterion.</summary>
+    public MultiPasteResult Combine(
+        IEnumerable<(string Label, string ClassId, IEnumerable<WantedMod> Includes, bool MatchAll, bool AlsoMatchQuality)> slots,
+        IEnumerable<string> excludes,
+        bool allowOverflow = false,
+        IEnumerable<string>? externalIncludes = null,
         bool optimize = false)
     {
         var excluded = excludes.ToList();
         var keywords = externalIncludes?.ToList() ?? [];
         var slotList = slots.Select(s => (
-            s.Label, s.ClassId, Includes: s.Includes.ToList(), s.MatchAll)).ToList();
+            s.Label, s.ClassId, Includes: s.Includes.ToList(), s.MatchAll,
+            s.AlsoMatchQuality)).ToList();
         foreach (var slot in slotList)
         {
             if (slot.MatchAll && slot.Includes.Count > 1 &&
@@ -2249,17 +2290,19 @@ public sealed class EngineService
         left.Zip(right).All(pair => pair.First.Equals(pair.Second));
 
     private CrossSlotOracle OracleFor(
-        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slotList)
+        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll, bool AlsoMatchQuality)> slotList)
     {
         var key = string.Join("\u0004", slotList.Select(slot =>
             slot.Label + "\u0002" + slot.ClassId + "\u0002" +
+            (slot.AlsoMatchQuality ? "1" : "0") + "\u0002" +
             string.Join("\u0003", slot.Includes.Select(PickSignature))));
         return _crossSlotOracles.GetOrAdd(
             key,
             _ => new Lazy<CrossSlotOracle>(() => CrossSlotOracle.Build(
                 this, slotList.Select(slot => (
                     slot.Label, slot.ClassId,
-                    (IReadOnlyList<WantedMod>)slot.Includes, slot.MatchAll))))).Value;
+                    (IReadOnlyList<WantedMod>)slot.Includes, slot.MatchAll,
+                    slot.AlsoMatchQuality))))).Value;
     }
 
     private static MultiPasteResult InvalidPasteResult(string code, string message) =>
@@ -2277,7 +2320,7 @@ public sealed class EngineService
         };
 
     private MultiPasteResult ComposeCombined(
-        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slotList,
+        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll, bool AlsoMatchQuality)> slotList,
         IReadOnlyList<string> excluded,
         IReadOnlyList<string> keywords,
         bool allowOverflow,
@@ -2288,7 +2331,8 @@ public sealed class EngineService
                 criteria, excluded.Select(ExclusionRequirement), allowOverflow, keywords);
 
         var currentCriteria = slotList
-            .Select(s => PasteCriterionFor(s.Label, s.ClassId, s.Includes, s.MatchAll))
+            .Select(s => PasteCriterionFor(
+                s.Label, s.ClassId, s.Includes, s.MatchAll, s.AlsoMatchQuality))
             .ToList();
         var current = Compose(currentCriteria);
         if (current.Diagnostics.Any(d => d.Level == DiagnosticLevel.Error))
@@ -2299,10 +2343,12 @@ public sealed class EngineService
             var slot = slotList[0];
             if (slot.Includes.Count == 0) return current;
             var optimized = CompilePicksOptimized(
-                slot.Includes, excluded, slot.MatchAll, slot.ClassId, keywords);
+                slot.Includes, excluded, slot.MatchAll, slot.ClassId, keywords,
+                alsoMatchQuality: slot.AlsoMatchQuality);
             if (SamePickList(optimized.Picks, slot.Includes)) return current;
             var criterion = PasteCriterionFor(
-                slot.Label, slot.ClassId, optimized.Picks, slot.MatchAll);
+                slot.Label, slot.ClassId, optimized.Picks, slot.MatchAll,
+                slot.AlsoMatchQuality);
             var result = Compose([criterion]);
             return result.Query.Length > 0 && result.Length < current.Length
                 ? result
@@ -2315,15 +2361,18 @@ public sealed class EngineService
             if (s.Includes.Count == 0)
                 return new List<(PasteSlotCriterion Criterion, bool Original)>
                 {
-                    (PasteCriterionFor(s.Label, s.ClassId, s.Includes, s.MatchAll), true),
+                    (PasteCriterionFor(
+                        s.Label, s.ClassId, s.Includes, s.MatchAll, s.AlsoMatchQuality), true),
                 };
             var sets = SelectCandidatePickSets(
-                s.Includes, s.MatchAll, s.ClassId, null, take: 4);
+                s.Includes, s.MatchAll, s.ClassId, null, take: 4,
+                alsoMatchQuality: s.AlsoMatchQuality);
             if (sets.Count != 1 || !SamePickList(sets[0], s.Includes))
                 hasAlternative = true;
             return sets
                 .Select(set => (
-                    Criterion: PasteCriterionFor(s.Label, s.ClassId, set, s.MatchAll),
+                    Criterion: PasteCriterionFor(
+                        s.Label, s.ClassId, set, s.MatchAll, s.AlsoMatchQuality),
                     Original: SamePickList(set, s.Includes)))
                 .ToList();
         }).ToList();
@@ -2412,7 +2461,8 @@ public sealed class EngineService
 
 
     private PasteSlotCriterion PasteCriterionFor(
-        string label, string classId, IReadOnlyList<WantedMod> includes, bool matchAll)
+        string label, string classId, IReadOnlyList<WantedMod> includes, bool matchAll,
+        bool alsoMatchQuality = false)
     {
         if (matchAll && includes.Count > 0)
         {
@@ -2423,14 +2473,16 @@ public sealed class EngineService
                 if (pick.NameRangeRequirement() is { } nameRange)
                     groups.Add([nameRange]);
             }
-            return new PasteSlotCriterion(classId, [], label, groups);
+            return new PasteSlotCriterion(
+                classId, [], label, groups, alsoMatchQuality);
         }
         if (includes.Count == 1 &&
             includes[0].NameRangeRequirement() is { } singleNameRange)
         {
             return new PasteSlotCriterion(
                 classId, [], label,
-                [includes[0].Requirements().ToList(), [singleNameRange]]);
+                [includes[0].Requirements().ToList(), [singleNameRange]],
+                alsoMatchQuality);
         }
         var requirements = new List<ModifierRequirement>();
         foreach (var pick in includes)
@@ -2446,11 +2498,12 @@ public sealed class EngineService
             }
             requirements.AddRange(pick.Requirements());
         }
-        return new PasteSlotCriterion(classId, requirements, label);
+        return new PasteSlotCriterion(
+            classId, requirements, label, AlsoMatchQuality: alsoMatchQuality);
     }
 
     private static string CombineKey(
-        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll)> slots,
+        IReadOnlyList<(string Label, string ClassId, List<WantedMod> Includes, bool MatchAll, bool AlsoMatchQuality)> slots,
         IReadOnlyList<string> excludes,
         IReadOnlyList<string> keywords,
         bool allowOverflow,
@@ -2458,6 +2511,7 @@ public sealed class EngineService
         (allowOverflow ? "1" : "0") + (optimize ? "1" : "0") + "\u0001" +
         string.Join("\u0004", slots.Select(slot =>
             slot.Label + "\u0002" + slot.ClassId + "\u0002" + (slot.MatchAll ? "1" : "0") +
+            "\u0002" + (slot.AlsoMatchQuality ? "1" : "0") +
             "\u0002" + string.Join("\u0003", slot.Includes.Select(PickKey)))) +
         "\u0005" + string.Join("\u0003", excludes) +
         "\u0005" + string.Join("\u0003", keywords);

@@ -61,7 +61,7 @@
                     .Where(b => b.Kind == GuideBranchKind.Dropped).ToList();
                 <div class="more" id="query-import-summary">
                     @_guideResult.Mapped of @_guideResult.Branches.Count branch(es) mapped
-                    · @_guideResult.External custom · @_guideResult.Dropped dropped
+                    · @_guideResult.External custom · @_guideResult.Dropped dropped@(_guideResult.Properties > 0 ? $" · {_guideResult.Properties} property" : "")
                 </div>
                 @if (multiBranches.Count > 0)
                 {

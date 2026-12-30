@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using PoeRegex.Core.Compilation;
 using PoeRegex.Core.Data;
 
 namespace PoeRegex.Web.Core;
@@ -13,6 +14,7 @@ public enum GuideBranchKind
     External,
     AnyOf,
     Exclusion,
+    Property,
     Dropped,
 }
 
@@ -40,6 +42,7 @@ public sealed record GuideImportResult(
     public int External => Branches.Count(b =>
         b.Kind is GuideBranchKind.External or GuideBranchKind.AnyOf or GuideBranchKind.Exclusion);
     public int Dropped => Branches.Count(b => b.Kind == GuideBranchKind.Dropped);
+    public int Properties => Branches.Count(b => b.Kind == GuideBranchKind.Property);
 }
 
 /// <summary>
@@ -105,8 +108,15 @@ public sealed class GuideImportService(
         var anyOfPicks = new List<WantedMod>();
         var excludes = new List<string>();
         var externalIncludes = new List<string>();
+        var alsoMatchQuality = false;
         foreach (var branch in branches)
         {
+            if (branch.Kind == GuideBranchKind.Property)
+            {
+                if (ItemPropertyTerms.IsQualityFragment(branch.ExternalTerm ?? branch.Text))
+                    alsoMatchQuality = true;
+                continue;
+            }
             if (branch.Kind == GuideBranchKind.Exclusion)
             {
                 var pattern = branch.ExternalTerm ?? NormalizeGuideTerm(branch.Text.TrimStart('!', '-').Trim());
@@ -141,13 +151,14 @@ public sealed class GuideImportService(
             if (!picks.Any(p => p.SamePick(pick)))
                 picks.Add(pick);
 
-        if (picks.Count == 0 && excludes.Count == 0 && externalIncludes.Count == 0)
+        if (picks.Count == 0 && excludes.Count == 0 && externalIncludes.Count == 0 &&
+            !alsoMatchQuality)
         {
             warnings.Add("No guide branches mapped to a mod family or imported item filter.");
             return new GuideImportResult(null, branches, warnings, null);
         }
 
-        var slot = new ReconstructedSlot("global", "", picks, false);
+        var slot = new ReconstructedSlot("global", "", picks, false, alsoMatchQuality);
         var workbench = new ReconstructedWorkbench(
             true, "simple", [slot], excludes, externalIncludes, [], warnings);
         return new GuideImportResult(
@@ -166,6 +177,11 @@ public sealed class GuideImportService(
     {
         var display = text;
         var externalKind = anyOfGroup ? GuideBranchKind.AnyOf : GuideBranchKind.External;
+        if (ItemPropertyTerms.IsQualityFragment(text))
+        {
+            return new GuideBranch(index, display, GuideBranchKind.Property,
+                [], [], [], "matches any item with Quality", ItemPropertyTerms.Quality);
+        }
         if (text.StartsWith("s:", StringComparison.OrdinalIgnoreCase))
         {
             var classFilter = reconstruction.NormalizeClassFilter(text);

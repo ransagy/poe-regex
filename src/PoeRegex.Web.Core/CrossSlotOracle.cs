@@ -36,7 +36,12 @@ public sealed class CrossSlotOracle
 
     public static CrossSlotOracle Build(
         EngineService engine,
-        IEnumerable<(string Label, string ClassId, IReadOnlyList<WantedMod> Includes, bool MatchAll)> slots)
+        IEnumerable<(string Label, string ClassId, IReadOnlyList<WantedMod> Includes, bool MatchAll)> slots) =>
+        Build(engine, slots.Select(s => (s.Label, s.ClassId, s.Includes, s.MatchAll, false)));
+
+    public static CrossSlotOracle Build(
+        EngineService engine,
+        IEnumerable<(string Label, string ClassId, IReadOnlyList<WantedMod> Includes, bool MatchAll, bool AlsoMatchQuality)> slots)
     {
         var probes = new List<CrossSlotProbe>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -93,6 +98,17 @@ public sealed class CrossSlotOracle
                 Add($"{slot.Label}: all picks", [classLine, .. pickLines]);
                 if (lowProbes)
                     Add($"{slot.Label}: all picks low", [classLine, .. pickLowLines]);
+            }
+
+            // A quality-enabled slot also matches an otherwise plain item with
+            // a Quality line; probe it so a candidate that drops the property
+            // alternative fails the oracle.
+            if (slot.AlsoMatchQuality)
+            {
+                Add($"{slot.Label}: quality", classLine, "Quality: +20%");
+                if (pickLines.Count > 0)
+                    Add($"{slot.Label}: quality picks",
+                        [classLine, "Quality: +20%", .. pickLines]);
             }
         }
 

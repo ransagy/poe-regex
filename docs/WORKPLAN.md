@@ -1,6 +1,6 @@
 # Workplan
 
-_Last updated: 2026-12-22._
+_Last updated: 2026-12-30._
 
 Current planned and parked work. Behavior is documented in
 [`DESIGN.md`](DESIGN.md), [`EXACT-TABLE.md`](EXACT-TABLE.md), and
@@ -141,14 +141,16 @@ Current planned and parked work. Behavior is documented in
   with correct first-roll spans for multi-roll lines and complete proven union
   values (`RangeFragments` 5,350 PoE1 / 6,179 PoE2; `TierRangePlans` 783 / 914;
   large-family non-suffix unions fall back to the proven runtime planner),
-  and precomputed fragments are used without paying a first-click runtime
+  and the `MinCapable` precompute is regenerated for the new representation
+  rules (including Quality corpus lines), so browser and live probes agree.
+  Precomputed fragments are used without paying a first-click runtime
   compaction proof. Mixed same-family Any-of name/range picks collapse to one
   canonical representation in raw and optimized compiles; All-gear lower
   Movement Speed tiers keep their bounded query; family toggles expand or
   collapse in one click; impossible All-of stays visibly refused; and restore /
   import conflicts are preserved with warnings and a backup path.
-- Tests: the full Release suite and CI are the release gate (156 core + 57
-  data-build + 636 web).
+- Tests: the full Release suite and CI are the release gate (170 core +
+  666 web + 62 data-build).
 - Deployment: Cloudflare Pages with branded previews, a Pages-host guard, and
   daily deployment cleanup. Production deploys are manual via
   `deploy-production`; previews remain automatic.
@@ -303,6 +305,29 @@ release. PoE1 is a separate game profile, not a retrofit of the PoE2 catalog.
 
 ## Recently completed
 
+- Quality OR filter: **Item properties → Also match Quality** is per
+  criteria. All gear keeps the global OR (`|lity:` on every positive block,
+  quality-only `"lity:"`, excluded-only class-scope complement); Per slot is
+  class-scoped, attaches to the focused slot variant, enrolls it immediately,
+  and never softens the class anchor or other slots. Flags do not carry
+  between modes, persist per `SlotCriteria` in snapshot v9, and round-trip
+  through query/guide import with partial-quality rejection. **Your picks**
+  shows each scope's removable cost row, exclusion note, and near/over-limit
+  warning. Quality lines are modeled in the exact-table corpus/proof for both
+  games (PoE2 4,705/4,705 proven after table/proof/status regeneration; PoE1
+  proof re-verified 1,917/1,917 with its table avoiding Quality hits).
+- Browser support gate: .NET 11 needs final WebAssembly exception handling
+  (`exnref` / `try_table`) and fixed-width SIMD, raising the floor to
+  Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+. `js/boot.js` probes
+  those features before loading Blazor and shows a supported-browser/update
+  panel instead of a stuck loader; script load failures, runtime startup
+  errors, and a 60s boot timeout use the same fallback. The shell precaches
+  the gate, skips update registration after boot failure, and `sw.js` migrates
+  pre-gate cached shells with one immediate activating worker. Covered by
+  `tools/browser-support-check/run.mjs` and the offline unsupported-browser
+  case in `tools/pwa-check/run.mjs`; `BrowserSupportTests` in the existing web
+  suite guards runtime probe/API precondition drift and keeps
+  `web/browser-support.json`, the boot gate, fallback panel, and docs in sync.
 - Cross-term prefix/suffix factoring (STR-4): structured regex prefixes and
   value-bearing suffixes now factor at token boundaries. The 31–45 resistance
   state drops from 85 to 45 characters without changing its range or

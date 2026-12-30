@@ -142,6 +142,16 @@ public sealed class SlotCriteria
     /// <summary>True: an item needs every included pick; false: any one of them.</summary>
     public bool MatchAll { get; set; }
 
+    /// <summary>
+    /// Adds the Quality property as an OR alternative to this scope:
+    /// global criteria in All gear (any Quality item), or this slot's own
+    /// criteria in Per slot (Quality items of the slot's class/classes).
+    /// Negative exclusions still apply.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AlsoMatchQuality { get; set; }
+
     /// <summary>Below two picks all-of matches like any-of and its switch is hidden, so it must not linger for the next pick.</summary>
     internal void NormalizeMatchAll()
     {
@@ -286,6 +296,15 @@ public sealed class WorkbenchState
         Notify();
     }
 
+    /// <summary>Sets Quality on the global criteria (slot null) or one slot variant.</summary>
+    public void SetAlsoMatchQuality(string? slot, bool value, int? variant = null)
+    {
+        var criteria = CriteriaFor(slot, variant);
+        if (criteria.AlsoMatchQuality == value) return;
+        criteria.AlsoMatchQuality = value;
+        Notify();
+    }
+
     public void SelectSlot(string slotId)
     {
         if (GearSlot.ById(slotId) is null)
@@ -311,24 +330,28 @@ public sealed class WorkbenchState
     public int ActiveVariantIndex(string slotId) =>
         _activeVariant.TryGetValue(slotId, out var index) ? index : -1;
 
-    /// <summary>Pick + exclusion count across every variant of one slot.</summary>
+    /// <summary>Pick + exclusion + Quality criterion count across every variant of one slot.</summary>
     public int SlotPickCount(string slotId) =>
-        VariantsFor(slotId).Sum(c => c.Included.Count + c.Excluded.Count);
+        VariantsFor(slotId).Sum(c =>
+            c.Included.Count + c.Excluded.Count + (c.AlsoMatchQuality ? 1 : 0));
 
     public int TotalPickCount() =>
-        SlotVariants.Values.Sum(variants => variants.Sum(c => c.Included.Count + c.Excluded.Count));
+        SlotVariants.Values.Sum(variants => variants.Sum(c =>
+            c.Included.Count + c.Excluded.Count + (c.AlsoMatchQuality ? 1 : 0)));
 
     /// <summary>True when the workbench has anything worth saving/sharing.</summary>
     public bool HasAnyPicks() =>
+        Global.AlsoMatchQuality ||
         Global.Included.Count + Global.Excluded.Count +
         Global.ClassScope.Included.Count + Global.ClassScope.Excluded.Count +
         ExternalIncludes.Count > 0 || TotalPickCount() > 0;
 
     public IEnumerable<SlotCriteria> AllVariants() => SlotVariants.Values.SelectMany(v => v);
 
-    /// <summary>True when a slot has any wanted/unwanted chips in any variant (advanced enrollment).</summary>
+    /// <summary>True when a slot has any wanted/unwanted/quality criterion in any variant (advanced enrollment).</summary>
     public bool Enrolled(string slotId) =>
-        VariantsFor(slotId).Any(c => c.Included.Count > 0 || c.Excluded.Count > 0);
+        VariantsFor(slotId).Any(c =>
+            c.Included.Count > 0 || c.Excluded.Count > 0 || c.AlsoMatchQuality);
 
     /// <summary>Slots the query engine should compile for (simple: none).</summary>
     public IReadOnlyList<string> ActiveSlots() => Mode == "simple"
@@ -341,7 +364,9 @@ public sealed class WorkbenchState
         : GearSlot.All
             .SelectMany(s => VariantsFor(s.Id)
                 .Select((criteria, index) => new SlotVariantSelection(s.Id, index, criteria)))
-            .Where(v => v.Criteria.Included.Count > 0 || v.Criteria.Excluded.Count > 0)
+            .Where(v =>
+                v.Criteria.Included.Count > 0 || v.Criteria.Excluded.Count > 0 ||
+                v.Criteria.AlsoMatchQuality)
             .ToList();
 
     /// <summary>Weapon/offhand are the only slots that can hold several class variants.</summary>
@@ -647,7 +672,9 @@ public sealed class WorkbenchState
         c.Included.Clear();
         c.Excluded.Clear();
         c.MatchAll = false;
-        if (slot is null) ExternalIncludes.Clear();
+        c.AlsoMatchQuality = false;
+        if (slot is null)
+            ExternalIncludes.Clear();
         Notify();
     }
 
@@ -759,6 +786,7 @@ public sealed class WorkbenchState
         Global.Excluded.Clear();
         Global.ClassScope.Clear();
         Global.MatchAll = false;
+        Global.AlsoMatchQuality = false;
         ExternalIncludes.Clear();
         TestItems.Clear();
         SelectedItemId = null;

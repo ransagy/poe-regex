@@ -26,7 +26,7 @@ counts and exact table are unchanged from 3.30.0.4:
   Class anchors are at least two characters, and `Gloves` uses `Gl`.
 - Import audit: every PoE1 catalog mod/class/display form maps back to its
   source mod (18,666 forms, 0 failures).
-- Tests: 156 core + 636 web + 57 data-build pass.
+- Tests: 170 core + 666 web + 62 data-build pass.
 - Compatibility: previous-release PoE1/PoE2 saved picks, share tokens, and
   query-string fixtures load; retired PoE1 ids are dropped with a notice and
   are never compiled as internal-id literals.
@@ -158,7 +158,7 @@ counts and exact table are unchanged from 3.30.0.4:
   (integer ranges), body armour life regeneration (decimal advanced range),
   cross-width ranges, the Athlete’s/Fecund slot matrix, and both exclusion
   shapes.
-- Current Release suite: 156 core + 593 web + 57 data-build; the published
+- Current Release suite: 170 core + 666 web + 62 data-build; the published
   PWA shell boots and reloads offline with the new picker.
 - Perf smoke (published Release, two runs): boot ~1.35 s (p95 ~1.42 s);
   picker expand ~25 ms; advanced family pick ~71 ms; first cross-class range
@@ -318,7 +318,7 @@ PoE2 data is ExileData 1.0.0.5.3 and PoE1 remains RePoE 3.30.0.6.
   `TierRangePlans` (PoE1) and 6,179 / 914 (PoE2). Precomputed compact range
   fragments are returned without a first-click runtime compaction proof, so
   first tier selection of flat added damage stays fast.
-- Tests: 156 core + 57 data-build + 636 web; `build.sh`, PWA manifest/offline
+- Tests: 170 core + 666 web + 62 data-build; `build.sh`, PWA manifest/offline
   and update scenarios pass; `AnyOfUnionTests` lengths are 284/309/373 after
   keeping the leading global-range anchor; web-perf and tier matrix refreshed
   below.
@@ -363,9 +363,12 @@ task passes the 200 ms gate.
 
 The shipped `RangeFragments`/`TierRangePlans` tables were regenerated with
 correct first-roll spans, complete union values for common families, and
-compact minified JSON (the embedded PoE2 table is smaller than the previous
-release's table while carrying more entries). Precomputed compact range
-fragments are used directly without a first-click runtime compaction proof;
+compact minified JSON. The same table pass rebuilt the `MinCapable` precompute
+for the new representation rules and merged Quality corpus (PoE2 1,634 global
+and 25,645 class marks; PoE1 1,429 global and 12,443 class marks), replacing
+the older subset whose stale marks could disagree with the live probe.
+Precomputed compact range fragments are used directly without a first-click
+runtime compaction proof;
 non-suffix large-family unions fall back to the proven runtime planner.
 The first ring pick reuses the full-family union table fragment, and the
 8-slot advanced query shortens from 344 to 296 characters.
@@ -471,25 +474,104 @@ rerun it on a quiet host before treating it as a regression signal.
 - Variants round-trip through localStorage, saved picks, share links, and
   query-string reconstruction. Snapshot v8 stores the variant list and active
   index; v7 and older snapshots restore one variant per slot.
-- Tests: 156 core + 636 web + 57 data-build. New coverage includes the
+- Tests: 170 core + 666 web + 62 data-build. New coverage includes the
   class-scope compiler block, tri-state UI, inline placement, empty
   weapon/offhand start and round-trip, snapshot and validator round-trip,
   variant add/remove, per-variant Your-picks editing, multi-class paste
   reconstruction, the Home class menu, 1.0 shield/sword class metadata,
-  legacy Shield snapshot/class-scope migration, and the ExileData target-map
-  audit.
+  legacy Shield snapshot/class-scope migration, the ExileData target-map
+  audit, browser-support requirement drift, and Quality OR-filter coverage
+  listed below.
 - 1.0 known gaps: synthetic six-slot life builds now exceed 250 characters
   (the UI warns), and query import fails closed for a few new range forms that
   are not yet in the plain unfactored reverse table, including Thorns.
 
+## Quality OR filter
+
+- **Item properties → Also match Quality** is scoped to criteria: All gear
+  edits the global criteria from the picker scope area; Per slot edits the
+  focused slot variant and appears only after a slot/class is chosen. Flagging
+  a slot enrolls it immediately even with no mods, and the two modes’ flags
+  are independent. Flags persist per `SlotCriteria` in snapshot v9; older
+  snapshots restore with Quality off, and older clients reject v9 rather than
+  dropping the flags.
+- **All gear** remains a global OR: every positive block (class-scope anchor,
+  pick/all-of groups, positive external includes) gets `|lity:`; an
+  excluded-only class scope uses its positive complement plus `|lity:`, and a
+  quality-only query is `"lity:"` (7 characters).
+- **Per slot** is class-scoped: the class anchor stays plain and `|lity:` is
+  added only to that slot’s pick/all-of blocks; a quality-only slot emits its
+  own `lity:` block (`: (others)|lity:` in a combined paste). Combined pastes
+  qualify only marked slots and keep external terms ANDed. Exclusions stay
+  `"!term"` blocks and still exclude quality items in both modes.
+- The lab matcher treats `lity:` as matching `Quality:` lines only, not rarity,
+  quantity, or mod text that mentions Quality. Quality lines parse into the
+  item’s base lines and match through `TestItem.MatchLines`.
+- `lity:` (5 characters, adding 6 per marked block) is verified against the
+  modeled corpus as the shortest property-specific fragment; shorter forms
+  such as `y:`, `ty:`, and `ity:` match `Quantity:`/`Rarity:`. Quality lines
+  are in `UniversalLines`: PoE2 table/proof/status and tier plans were
+  regenerated with strict foreign checks for multi-line patterns (4,705/4,705
+  scopes proven, 0 failures, `shortestProven: true`; the regeneration also
+  shortened the Focus `% more Spell Damage` fragment and replaced six
+  multi-line fragments). PoE1 proof was re-verified against the current corpus
+  and solver (1,917/1,917 scopes, 0 failures, `shortestProven: true` after
+  status check), and its shipped table also avoids all Quality fragments.
+- **Your picks** shows a removable `Quality (any)` row inside each marked
+  scope with exact cost (for example `+6 chars × 1 block = +6`, or
+  `7 chars (quality only)`), the visible note `Exclusions still apply to
+  quality items.`, and a concise warning near/over 250 characters. The ruler
+  includes a quality segment in simple any-of mode.
+- Import/reconstruction recognizes `lity:` and the `Quality:` alias as a
+  property toggle (not an unknown term or mod family), round-trips All gear
+  global, per-slot single, and multi-class paste queries with independent slot
+  flags, handles quality-only slots and excluded-only class scopes, and fails
+  closed if Quality appears on only some of a scope’s blocks. Guide import
+  reports a property branch and applies the All gear toggle. PoE1 runtime,
+  lab matching, and reconstruction are covered by a dedicated test.
+- Per-scope optimization and combined-paste optimization accept the Quality
+  flag in their cache keys and candidates, and the `CrossSlotOracle` probes
+  Quality lines for marked slots so a shorter candidate cannot drop an
+  `|lity:` alternative. Optimized per-slot and combined queries round-trip
+  through reconstruction with their slot flags intact.
+- Tests: `QualityTests` in Core, Web, and Data.Build (counts below).
+
 ## PWA
 
 - Manifest parses with no errors; Chrome reports no installability errors.
+- Browser capability gate: the .NET 11 Blazor WebAssembly runtime requires
+  final WebAssembly exception handling (`exnref` / `try_table`) and
+  fixed-width SIMD — Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+
+  (including iOS/iPadOS Safari 18.4+, since all iOS browsers use WebKit).
+  `js/boot.js` probes baseline WebAssembly, SIMD, and final exception handling
+  with the runtime's own minimal modules before loading
+  `_framework/blazor.webassembly.js`. Unsupported browsers get a styled panel
+  with the supported versions, update guidance, and a Reload button, and
+  never request Blazor. Blazor script load failure, `Blazor.start()`
+  rejection, `#blazor-error-ui`, and a 60s boot timeout show the same panel
+  with startup troubleshooting. Other shell features (ES modules/import maps,
+  `:has()`, container queries, `dvh`, service workers, `navigator.userActivation`,
+  Clipboard API with fallback) are covered by that browser floor and need no
+  extra capability gate. The runtime's only other non-Wasm precondition is a
+  secure context for `crypto.subtle`, which HTTPS production and localhost
+  provide. Disabling SIMD or .NET exception handling does not restore older
+  browsers; a separate runtime build would be required.
+- `BrowserSupportTests` in the existing `PoeRegex.Web.Tests` suite reads the
+  shipped `dotnet.js` / `dotnet.runtime.js` and `web/browser-support.json`; it
+  fails when a runtime upgrade changes WebAssembly options or browser API
+  preconditions, when boot probes drift from the runtime probes, or when the
+  fallback panel/docs stop matching the configured minimums.
 - Service worker activates and controls the page after a reload.
-- The cache is keyed by the build commit and contains the app shell plus
-  `_framework` assets.
+- The cache is keyed by the build commit and contains the app shell,
+  `_framework` assets, and the versioned `js/boot.js` gate.
 - After one online load, a reload with the network offline boots the app and
-  restores the workbench.
+  restores the workbench. A simulated unsupported engine (missing final EH)
+  also gets the capability panel offline without requesting Blazor.
+  `updates.js` skips update registration after a boot failure.
+- A recovery worker activates and claims immediately when it finds a cached
+  redirected `index.html` or a pre-gate shell whose `index.html` lacks
+  `js/boot.js` (older shells requested Blazor unconditionally and could
+  strand unsupported browsers). Normal updates keep the waiting-worker flow.
 - A new build installs a waiting worker; it does not claim or reload open
   tabs. A non-blocking toast offers Update now/Later, and Options adds Check
   and an Ask/Automatic update setting. Update now skips waiting, reloads once,
@@ -536,18 +618,32 @@ rerun it on a quiet host before treating it as a regression signal.
   uses the normal site icon. Firefox Android uses the manifest icons for
   “Add to home screen.”
 
+Check the capability gate and startup fallback with
+[`tools/browser-support-check/run.mjs`](../tools/browser-support-check/run.mjs).
+It covers supported boot plus missing final EH, missing SIMD, unavailable
+WebAssembly, script load failure, runtime startup failure, and boot timeout in
+fresh profiles:
+
+```sh
+node tools/browser-support-check/run.mjs --root out/web/wwwroot
+```
+
 Check the offline shell with [`tools/pwa-check/run.mjs`](../tools/pwa-check/run.mjs):
 
 ```sh
 node tools/pwa-check/run.mjs --root /tmp/webpwa/wwwroot
 ```
 
+It also asserts the cache contains `/js/boot.js` and the offline unsupported
+browser fallback renders without requesting Blazor.
+
 Check the update lifecycle with
 [`tools/pwa-update-check/run.mjs`](../tools/pwa-update-check/run.mjs). It
 serves the published build as A, simulates B by changing `build-info.json`,
 `sw.js`, `precache-manifest.json`, and `index.html`, and runs manual,
-automatic-idle, shared-link, focus/pageshow, BroadcastChannel, two-tab, and
-redirected-`/index.html` scenarios in fresh browser profiles. It also checks
+automatic-idle, shared-link, focus/pageshow, BroadcastChannel, two-tab,
+redirected-`/index.html`, and pre-gate shell recovery scenarios in fresh
+browser profiles. It also checks
 the label and button text, the 5-second **Up to date** hold, the
 build-versioned CSS/JS URLs, the post-update reset, clean (non-redirected)
 shell cache entries, and that the update toast still has its fixed-position

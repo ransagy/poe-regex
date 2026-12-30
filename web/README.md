@@ -61,6 +61,48 @@ you host your own copy, disable it in the project settings or leave it out.
 The build also ships `license.txt`, `notice.txt` and `provenance.md`, linked
 from the page footer.
 
+## Browser support and startup fallback
+
+The app runs on the .NET 11 Blazor WebAssembly runtime, which requires final
+WebAssembly exception handling (`exnref` / `try_table`) and fixed-width SIMD.
+Supported browser minimums: **Chrome 137+, Edge 137+, Firefox 131+, Safari 18.4+**
+on desktop and mobile. Every browser on iPhone and iPad uses Safari's engine,
+so the OS must be 18.4 or newer; other Chromium-based browsers need an engine
+at least as new as Chrome 137. All HTML/CSS/JS features the shell uses (ES
+modules and import maps, `:has()`, container queries, `dvh`, service workers,
+`navigator.userActivation`, the Clipboard API with fallback) are already
+covered by that floor, so there is no separate CSS/JS gate. The one non-Wasm
+runtime precondition is a secure context (`crypto.subtle`); HTTPS production
+and localhost satisfy it. Disabling SIMD or .NET exception handling does not
+restore older engines; that would require a separate runtime build (for
+example .NET 10).
+
+`wwwroot/js/boot.js` runs before Blazor and checks baseline WebAssembly plus
+the same minimal SIMD and final-EH modules used by .NET 11's `dotnet.js`. On
+failure it never loads `_framework/blazor.webassembly.js` and replaces the
+forge loader with a styled panel listing the supported browser versions, update
+guidance, and a Reload button. If the probe passes but the Blazor script fails
+to load, `Blazor.start()` rejects, `#blazor-error-ui` appears, or the boot
+overlay is still present after 60 seconds, the same panel shows startup
+troubleshooting. `updates.js` skips update registration after a boot failure,
+and `sw.js` includes `js/boot.js` in the offline shell and performs a one-time
+immediate activation for caches from shells that predate the gate.
+
+`web/browser-support.json` is the source of truth for the required feature
+probes, runtime API preconditions, browser minimums, and the docs that must
+list them. `BrowserSupportTests` in the existing web test suite reads the
+shipped `dotnet.js` / `dotnet.runtime.js` and fails if the runtime adds or
+changes a Wasm assertion or browser API precondition, if the boot probes drift
+from the runtime's own probe bytes, or if the fallback panel or docs stop
+matching the configured minimums. Frontend APIs are not feature-detected
+individually because they sit below that floor; when adding a CSS/JS/HTML API,
+verify it at the listed minimums or bump the floor here, in `boot.js`, the
+fallback panel, docs, and the browser-support check.
+
+The capability panel and offline shell are covered by
+[`tools/browser-support-check/run.mjs`](../tools/browser-support-check/run.mjs)
+and [`tools/pwa-check/run.mjs`](../tools/pwa-check/run.mjs).
+
 ## Load the five real sample items
 
 `docs/samples/real-items.txt` holds the maintainer-provided real item
@@ -95,12 +137,52 @@ never count in the rules.
 
 Current guide limits: class/rarity/base filters are preserved as custom text
 but not mapped to slots yet. App-string import covers multi-class pastes,
-exclusions, custom text, and all-of.
+exclusions, custom text, all-of, and the Also match Quality property. Both
+`lity:` and the `Quality:` alias are recognized as that property (not an
+unknown keyword or mod family), so the toggle round-trips to the canonical
+`lity:` form. All gear round-trips the global flag; per-slot and multi-class
+queries round-trip each slot's own flag; a query with Quality applied to only
+some of a scope's blocks fails closed. In guide mode a `Quality:`/`lity:`
+branch becomes the global property toggle and is reported as a property
+branch.
+
+## Also match Quality
+
+The picker scope area has an **Item properties → Also match Quality** toggle
+for the active scope. In **All gear** it edits the global criteria (available
+whenever the picker is shown). In **Per slot** it appears only once a slot
+and class are selected, edits that slot variant's criteria, and immediately
+enrolls the slot in **Your picks** even with no mods (removing it un-enrolls a
+quality-only slot). The two modes do not share the flag, matching how picks
+already work. Criteria flags persist in snapshot schema v9 (old snapshots
+default to off; older clients reject v9 rather than silently dropping them).
+
+- **All gear** is a global OR: every positive block (class-scope anchor,
+  pick/all-of groups, positive external terms) gets `|lity:`, an excluded-only
+  class scope uses its positive complement plus `|lity:`, and a quality-only
+  query is `"lity:"`.
+- **Per slot** is class-scoped: the class anchor stays plain, and `|lity:` is
+  added only to that slot's own pick/all-of blocks (a quality-only slot emits
+  its own `lity:` block, or `: (others)|lity:` in a combined paste). Selected
+  classes still bound the query, so a Quality toggle on the weapon does not
+  light up quality helmets. Combined pastes qualify only the marked slots;
+  external terms stay AND conditions. Exclusions remain `"!term"` blocks and
+  still filter quality items in both modes.
+
+Each **Your picks** scope shows its own removable `Quality (any)` row with the
+character cost (for example `Quality (any) · +6 chars × 1 block = +6` or a
+quality-only `7 chars (quality only)`), the visible note `Exclusions still
+apply to quality items.`, and a concise warning near or over the 250-character
+limit. `lity:` is the shortest property-specific fragment that matches Quality
+lines and no other modeled item text. The exact tables and proofs for **both
+PoE2 and PoE1** were verified with Quality lines in the modeled corpus (PoE2
+4,705/4,705 scopes and PoE1 1,917/1,917 scopes, 0 failures; see
+[`docs/EXACT-TABLE.md`](../docs/EXACT-TABLE.md)).
 
 ## Test
 
 ```sh
-dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 165 unit tests
+dotnet test tests/PoeRegex.Web.Tests/PoeRegex.Web.Tests.csproj  # 666 unit tests
 dotnet test PoeRegex.slnx                                       # whole repo
 ```
 
@@ -319,7 +401,10 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   any of there and the section says so. "None of" lists exclusions (each its
   own `"!…"` block; in advanced they apply to every slot, and `All gear`
   exclusions carry over). Identical exclusion fragments collapse to one
-  block; a search cannot be both included and excluded. Mods/tiers that
+  block; a search cannot be both included and excluded. In All gear, **Also
+  match Quality** adds `|lity:` to every positive block and a quality ruler
+  segment; in Per slot it adds `|lity:` only to that slot's group blocks. Each
+  Your-picks Quality row reports its character cost and stays removable. Mods/tiers that
   compile to the same query share one selection: the active one carries the
   chip, the others stay visible as `covered` with a `⇄` switch button. Picks
   that cover more than one numeric value take `min` and `max` values;
@@ -442,13 +527,15 @@ cd /tmp/webpub/wwwroot && python3 -m http.server 8080
   stay shortest. Every alternative is proved against the
   catalog/vendor corpus and accepted only when strictly shorter. Representation
   caches resolve shortest picks independently of exclusions/keywords, and
-  paste candidate sets and oracle probes are cached per pick shape. The combined
+  paste candidate sets and oracle probes are cached per pick shape. The
+  Quality flag is part of the optimizer cache keys, and Quality-marked slots
+  get Quality-line oracle probes. The combined
   paste optimizer searches the top per-scope candidates across slots (exact
   enumeration for small pastes, an eight-prefix beam for large ones) and
   accepts a shorter result only when the final-query oracle agrees with the
   standard composed query on synthetic per-slot catalog items (every tier at
-  high rolls, low rolls too when a filter is present, plain and all-pick
-  probes); otherwise it falls back to
+  high rolls, low rolls too when a filter is present, plain, all-pick, and
+  Quality probes); otherwise it falls back to
   the standard query. Restoring saved workbench state, saved picks, share
   links, undo, and the
   import preview migrates old default exact/up tier ranges to the current

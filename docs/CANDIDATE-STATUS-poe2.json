@@ -4,23 +4,23 @@
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-12-22 21:44:15Z",
-  "matrixGenerated": "2026-12-18 10:14:59Z",
+  "generatedAt": "2026-12-30 09:16:21Z",
+  "matrixGenerated": "2026-12-28 22:05:30Z",
   "files": {
     "catalog": {
       "path": "data/catalogs/poe2.catalog.json",
-      "bytes": 1411635,
-      "sha256": "475e9f8e5f81d78e250e618f8df7f1999fd54de4dbd7f3def406ea3f74e1d430"
+      "bytes": 1411642,
+      "sha256": "7027c7fd9070ff5302830a8bd0350dfffc0f342cf0f99f1a9096aa90ae13dffe"
     },
     "matrix": {
       "path": "docs/CANDIDATE-MATRIX-poe2.html",
-      "bytes": 1998632,
-      "sha256": "4264a35cd51db9aebbec838b66fa505884ad756edb42407b7aacfaf329a7a678"
+      "bytes": 1998684,
+      "sha256": "3e0d8ca1e61e23683650387a293c8bd10a2a0aa5c6805f37b16f651d2ba00e62"
     },
     "table": {
       "path": "data/catalogs/poe2.fragments.json",
-      "bytes": 2030539,
-      "sha256": "055ed302e07fbebfb07b162d0597133ad8ebb9bba942cd5e8e54c7a24bc88d1d"
+      "bytes": 3596837,
+      "sha256": "b0bbfdc3f12f3b86cbfb7c6b5ffefbfb39637aa06a3d7ba8a6c0ea7f7b498009"
     }
   },
   "matrix": {
@@ -87,7 +87,7 @@
       "path": "docs/CANDIDATE-PROOF-poe2.json",
       "grammarVersion": "quoted-shortest-v1",
       "targetModel": "advanced-ranges-v1",
-      "matrixSha256": "4264a35cd51db9aebbec838b66fa505884ad756edb42407b7aacfaf329a7a678",
+      "matrixSha256": "3e0d8ca1e61e23683650387a293c8bd10a2a0aa5c6805f37b16f651d2ba00e62",
       "checkedScopes": 4705,
       "workScopes": 4705,
       "failed": 0,

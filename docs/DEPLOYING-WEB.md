@@ -281,12 +281,23 @@ Reproduce the Cloudflare build locally with:
   branch from Cloudflare's `CF_PAGES_*` build variables, with a local `git`
   fallback). The Advanced panel shows the short commit + branch, so the
   deployed commit can be traced without exposing an internal deployment URL.
+- `index.html` loads the versioned `js/boot.js` before
+  `_framework/blazor.webassembly.js`. The boot gate probes the .NET 11
+  runtime's required WebAssembly features (fixed-width SIMD and final
+  exception handling) and skips Blazor on unsupported engines, so browsers
+  that cannot run `.NET 11` see the supported-browser panel instead of a
+  stuck forge loader. The boot script is part of the precache manifest and
+  the `_headers` `no-cache` rule applies to it with the other `js/*` files.
 
 ## Update lifecycle
 
 - A new service worker installs and waits. It does not call `skipWaiting` or
   `clients.claim`, so open tabs keep the old worker and cached shell until
-  the user accepts.
+  the user accepts. Recovery exceptions activate and claim immediately for a
+  cache with a redirected `index.html` or a pre-gate shell (an `index.html`
+  without `js/boot.js`); those shells could strand tabs on an unsupported
+  browser or an `ERR_FAILED` page. Later builds all contain the gate, so the
+  normal waiting flow resumes.
 - The page checks `/build-info.json` after boot, every 30 minutes, when the
   tab becomes visible, and from **Options → Check**. A non-blocking toast
   offers **Update now** or **Later**; the Options menu keeps an update action

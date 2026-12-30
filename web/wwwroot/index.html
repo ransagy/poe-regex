@@ -38,6 +38,7 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="application-name" content="Renly's Tools" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Renly's Tools" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -125,6 +126,27 @@
                 </svg>
                 <p class="label" aria-hidden="true">Loading<i>.</i><i>.</i><i>.</i></p>
             </div>
+            <section class="boot-failure" id="boot-failure" role="alert" aria-labelledby="boot-failure-title" tabindex="-1" hidden>
+                <p class="boot-failure-kicker">Renly's Tools</p>
+                <h1 id="boot-failure-title">This browser can't run Renly's Tools</h1>
+                <p id="boot-failure-message">This browser is missing WebAssembly features that Renly's Tools needs. Update it, or open the site in one of the supported browsers below.</p>
+                <div>
+                    <h2>Supported browsers</h2>
+                    <ul>
+                        <li><strong>Chrome</strong> 137 or newer (Windows, macOS, Linux, Android)</li>
+                        <li><strong>Edge</strong> 137 or newer (Windows, macOS, Linux, Android)</li>
+                        <li><strong>Firefox</strong> 131 or newer (Windows, macOS, Linux, Android)</li>
+                        <li><strong>Safari</strong> 18.4 or newer (macOS, iOS, iPadOS)</li>
+                    </ul>
+                    <p class="boot-failure-note">On iPhone and iPad, every browser uses Safari's engine, so update iOS or iPadOS to 18.4 or newer. Other Chromium-based browsers need an engine at least as new as Chrome 137.</p>
+                </div>
+                <div class="boot-failure-actions">
+                    <button type="button" class="btn btn-primary" id="boot-failure-reload">Reload</button>
+                    <a class="btn" href="https://learn.microsoft.com/aspnet/core/blazor/supported-platforms?view=aspnetcore-11.0"
+                       target="_blank" rel="noopener noreferrer">Blazor browser requirements</a>
+                </div>
+                <p class="boot-failure-detail" id="boot-failure-detail" hidden></p>
+            </section>
         </div>
     </div>
 
@@ -144,7 +166,7 @@
             if (window.poeRegexScale) window.poeRegexScale.syncLayout();
         })();
     </script>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script id="poe-boot" src="js/boot.js?v=__BUILD_COMMIT__" data-blazor-src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 
 </html>

@@ -11,6 +11,7 @@ const FALLBACK_SHELL = [
   "/",
   "/index.html",
   "/css/app.css",
+  "/js/boot.js",
   "/manifest.webmanifest",
   "/favicon.svg",
   "/web.styles.css",
@@ -46,6 +47,21 @@ async function hasRedirectedShellCache() {
       const cache = await caches.open(key);
       const response = await cache.match("/index.html");
       if (response && response.redirected) return true;
+    }
+  } catch {
+    // If the old cache cannot be inspected, leave the normal waiting flow.
+  }
+  return false;
+}
+
+async function hasLegacyShellCache() {
+  try {
+    const keys = await caches.keys();
+    for (const key of keys) {
+      if (key === cacheName || !key.startsWith(CACHE_PREFIX)) continue;
+      const cache = await caches.open(key);
+      const response = await cache.match("/index.html");
+      if (response && !(await response.clone().text()).includes("js/boot.js")) return true;
     }
   } catch {
     // If the old cache cannot be inspected, leave the normal waiting flow.
@@ -95,9 +111,11 @@ self.addEventListener("install", (event) => {
       }
     }));
     // Emergency hotfix: a previous worker cached a redirected index response
-    // and can leave affected tabs on an ERR_FAILED page. Only that repair
-    // activates immediately; normal future updates keep the waiting prompt.
-    if (await hasRedirectedShellCache()) {
+    // and can leave affected tabs on an ERR_FAILED page. One-time migration:
+    // older shells also loaded Blazor unconditionally on browsers that cannot
+    // run the .NET 11 runtime. Only those repairs activate immediately;
+    // normal future updates keep the waiting prompt.
+    if (await hasRedirectedShellCache() || await hasLegacyShellCache()) {
       emergencyClaim = true;
       await self.skipWaiting();
     }
