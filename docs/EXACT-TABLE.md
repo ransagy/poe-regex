@@ -20,12 +20,17 @@ Proof: `docs/CANDIDATE-PROOF-poe2.json`
 Table: `data/catalogs/poe2.fragments.json`
 
 The current table is `dataVersion: 1.0.0.5.3`. The catalog inputs are
-byte-identical to 1.0.0.5.2. The table, tier plans, matrix, proof, and status
-were regenerated when Quality property lines were added to the modeled corpus:
-the six multi-line entries now prove clean against foreign lines (including
-Quality) instead of matching them, and the Focus `% more Spell Damage` entry
-shortened from `1.*e sp` to `1.*e s` under `.`-does-not-cross-newline solver
-semantics. Counts below are unchanged.
+byte-identical to 1.0.0.5.2. The table and tier plans were regenerated on the
+consolidated tier-representation/optimizer branch with corrected first-roll
+spans for multi-roll lines and complete template union values, and again when
+Quality property lines were added to the modeled corpus: the six multi-line
+entries now prove clean against foreign lines (including Quality) instead of
+matching them, and the Focus `% more Spell Damage` entry shortened from
+`1.*e sp` to `1.*e s` under `.`-does-not-cross-newline solver semantics. The
+shipped range tables now contain 6,179 `RangeFragments` and 914 `TierRangePlans`.
+The same table pass regenerated `MinCapable` for the new representation rules
+(PoE2 1,634 global / 25,645 class marks; PoE1 1,429 / 12,443), so no stale
+precomputed mark can contradict the live probe.
 
 ## Model and policy
 
@@ -47,9 +52,10 @@ semantics. Counts below are unchanged.
   property lines in `UniversalLines`, so every exact-table fragment for both
   games is proven not to match them. `lity:` is the shortest
   property-specific fragment that matches the Quality lines and no other
-  modeled non-Quality text. The PoE1 table is unchanged and strict under the
-  expanded corpus; its proof/status were re-run with the current solver
-  (1,917/1,917 scopes, 0 failures).
+  modeled non-Quality text. The PoE1 exact fragments and tier plans are
+  unchanged apart from the regenerated `MinCapable` precompute and remain
+  strict under the expanded corpus; its proof/status were re-run with the
+  current solver (1,917/1,917 scopes, 0 failures).
 
 ## Target display
 
@@ -86,8 +92,8 @@ Each expanded scope is independently checked for a shorter candidate.
 
 ```text
 822 global patterns · 27 classes · 3313 class fragments · 0 unresolved
-6,136 precomputed exact tier ranges (`RangeFragments`)
-847 composable tier value/template plans (`TierRangePlans`)
+6,179 precomputed exact tier ranges (`RangeFragments`)
+914 composable tier value/template plans (`TierRangePlans`)
 ```
 
 Examples:

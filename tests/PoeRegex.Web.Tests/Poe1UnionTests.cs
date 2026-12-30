@@ -75,7 +75,7 @@ public class Poe1UnionTests
     {
         var (engine, result) = Compose("poe1-narrow-ring.json");
 
-        result.Length.Should().Be(238,
+        result.Length.Should().Be(240,
             "the narrowed Ring stays exact while the other groups still shorten");
         result.Length.Should().BeLessThanOrEqualTo(250);
         Match(engine, result, "Rings", "Adds 1 to 2 Cold Damage to Attacks").Should().BeTrue();

@@ -800,7 +800,14 @@ public class ModPickerHighlightTests
         cut.Find("#mod-search").Input("Projectile Skills");
 
         cut.FindAll(".fam-row").Should().ContainSingle();
-        cut.Find($"#fam-toggle-{family.Anchor.Id}").Click();
+        var toggle = cut.Find($"#fam-toggle-{family.Anchor.Id}");
+        if (toggle.GetAttribute("aria-expanded") != "true") toggle.Click();
+        cut.FindAll(".tier-row").Should().HaveCount(5);
+        toggle = cut.Find($"#fam-toggle-{family.Anchor.Id}");
+        toggle.Click();
+        cut.FindAll(".tier-row").Should().BeEmpty("a single click collapses an expanded family");
+        toggle = cut.Find($"#fam-toggle-{family.Anchor.Id}");
+        toggle.Click();
         cut.FindAll(".tier-row").Should().HaveCount(5);
 
         var fletcher = cut.FindAll(".tier-row")
@@ -1579,4 +1586,31 @@ public class ModPickerHighlightTests
         cut.Find("#mod-search").GetAttribute("value").Should().Be("");
         cut.FindAll("#mod-search-clear").Should().BeEmpty();
     }
+    [Fact]
+    public void FamilyToggle_AutoExpandedRow_ExpandsAndCollapsesInOneClick()
+    {
+        using var ctx = Context();
+        var engine = ctx.Services.GetRequiredService<EngineService>();
+        var mods = engine.ModsForClass("Boots");
+        var family = ModFamilies.Group(mods).First(f => f.Key == "MovementVelocity");
+        var state = new WorkbenchState();
+        var cut = Render(ctx, state, mods, "boots");
+
+        cut.Find("#mod-search").Input("Movement Speed");
+        var toggle = cut.Find($"#fam-toggle-{family.Anchor.Id}");
+        toggle.GetAttribute("aria-expanded").Should().Be("true",
+            "a narrow filter auto-expands the first matching families");
+        cut.FindAll("#pick-tier-MovementVelocity1").Should().NotBeEmpty();
+
+        cut.Find($"#fam-toggle-{family.Anchor.Id}").Click();
+        cut.Find($"#fam-toggle-{family.Anchor.Id}").GetAttribute("aria-expanded")
+            .Should().Be("false", "one click collapses an auto-expanded family");
+        cut.FindAll("#pick-tier-MovementVelocity1").Should().BeEmpty();
+
+        cut.Find($"#fam-toggle-{family.Anchor.Id}").Click();
+        cut.Find($"#fam-toggle-{family.Anchor.Id}").GetAttribute("aria-expanded")
+            .Should().Be("true", "one click expands it again");
+        cut.FindAll("#pick-tier-MovementVelocity1").Should().NotBeEmpty();
+    }
+
 }

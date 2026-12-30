@@ -43,8 +43,8 @@ public class AnyOfUnionTests
     }
 
     [Theory]
-    [InlineData("boots-gloves.json", 293)]
-    [InlineData("ring-damage.json", 318)]
+    [InlineData("boots-gloves.json", 284)]
+    [InlineData("ring-damage.json", 309)]
     public void OverBudgetPastes_UseCompatibleAnyOfUnion(string fixture, int expectedLength)
     {
         var result = Compose(fixture);
@@ -70,7 +70,7 @@ public class AnyOfUnionTests
     {
         var result = Compose("matchall-mixed.json");
 
-        result.Length.Should().Be(365);
+        result.Length.Should().Be(373);
         result.Groups.Should().HaveCount(6);
         result.Groups.Select(group => group.Label)
             .Should().Contain("Belt, Helmet, Two Hand Mace");

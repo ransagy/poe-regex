@@ -225,13 +225,13 @@
       "ClassId": "Ring",
       "Included": [
         {
-          "ModId": "IncreasedLife8",
+          "ModId": "IncreasedLife7",
           "Names": null,
           "VariantModIds": null,
           "MinValue": 100,
           "MaxValue": 119,
           "RangeModIds": [
-            "IncreasedLife8"
+            "IncreasedLife7"
           ]
         },
         {

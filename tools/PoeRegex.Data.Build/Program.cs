@@ -383,10 +383,7 @@ public static class Program
             RangeFragments = ranges,
             TierRangePlans = tierData.Plans,
         };
-        File.WriteAllText(tablePath, JsonSerializer.Serialize(table, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-        }));
+        File.WriteAllText(tablePath, JsonSerializer.Serialize(table) + "\n");
         Console.WriteLine(
             $"tier-ranges: {ranges.Count} fragments, {tierData.Plans.Count} tier plans -> {tablePath}");
         return 0;
@@ -577,10 +574,7 @@ public static class Program
             TierRangePlans = tableWithTiers.TierRangePlans,
         };
         Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
-        File.WriteAllText(outPath, JsonSerializer.Serialize(table, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-        }));
+        File.WriteAllText(outPath, JsonSerializer.Serialize(table) + "\n");
         Console.WriteLine(
             $"matrix-table: applied {applied} scope choices, {stabilized} stabilized, " +
             $"{global.Count} global, {byClass.Count} classes -> {outPath}");

@@ -56,7 +56,7 @@ public class MatchModeTests
     }
 
     [Fact]
-    public void SetMinValue_IgnoresNamePicks()
+    public void SetMinValue_IgnoresNamePicksWithoutRange()
     {
         var state = new WorkbenchState();
         var pick = new WantedMod("IncreasedLife6", ["Stout"]);

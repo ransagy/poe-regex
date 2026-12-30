@@ -103,7 +103,9 @@ public sealed class GameSession(
                     id => engine.FindMod(id) is not null,
                     engine.IsKnownExclusion,
                     engine.HasClass);
-                if (RemovedPicks.Count > 0)
+                var migrated = SavedPickMigration.Migrate(state, engine);
+                var issues = SavedPickMigration.Analyze(state, engine);
+                if ((RemovedPicks.Count > 0 || migrated > 0) && issues.Count == 0)
                     await persistence.SaveAsync(Capture(), Current);
             }
         }

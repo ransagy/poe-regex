@@ -17,15 +17,17 @@ public static class MinCapability
     /// </summary>
     public static bool MayAcceptMin(WantedMod pick, Func<string, ModEntry?> findMod)
     {
-        if (pick.IsNamePick) return false;
-        var ids = pick.VariantModIds is { Count: > 0 } ? pick.VariantModIds : [pick.ModId];
+        var ids = pick.IsNamePick
+            ? pick.RangeModIds
+            : pick.VariantModIds is { Count: > 0 } ? pick.VariantModIds : [pick.ModId];
+        if (ids is not { Count: > 0 }) return false;
         foreach (var id in ids)
         {
             var mod = findMod(id);
             if (mod is not { StatLines.Count: 1 }) return false;
             if (!mod.StatLines[0].Pattern.Contains(SuffixIndex.DigitPlaceholder)) return false;
         }
-        return ids.Count > 0;
+        return true;
     }
 
     /// <summary>
@@ -52,8 +54,29 @@ public static class MinCapability
     }
 
     private static QuerySpecification Spec(
-        WantedMod pick, string? itemClass, double? minValue) =>
-        new()
+        WantedMod pick, string? itemClass, double? minValue)
+    {
+        if (pick.IsNamePick && pick.RangeModIds is { Count: > 0 })
+        {
+            var names = pick.Requirements().ToList();
+            var groups = new List<IReadOnlyList<ModifierRequirement>> { names };
+            var effectiveMin = minValue ?? pick.MinValue;
+            var effectiveMax = pick.MaxValue;
+            if (effectiveMin is not null || effectiveMax is not null)
+            {
+                groups.Add([new ModifierRequirement(
+                    pick.ModId, effectiveMin, MaxValue: effectiveMax,
+                    RangeModIds: pick.RangeModIds)]);
+            }
+            return new QuerySpecification
+            {
+                ItemClass = itemClass,
+                RequiredGroups = groups,
+                AllowOverflow = true,
+            };
+        }
+
+        return new QuerySpecification
         {
             ItemClass = itemClass,
             IncludedModifiers = pick.Requirements()
@@ -61,4 +84,5 @@ public static class MinCapability
                 .ToList(),
             AllowOverflow = true,
         };
+    }
 }

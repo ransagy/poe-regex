@@ -197,6 +197,18 @@
                 }
                 else if (_previewModel is not null && _previewState is not null)
                 {
+                    @if (_previewIssues.Count > 0)
+                    {
+                        <div class="bench-notice restore-warning" role="alert" id="query-import-issues">
+                            <strong>Preview needs review — nothing will be dropped.</strong>
+                            <ul>
+                                @foreach (var issue in _previewIssues)
+                                {
+                                    <li>@issue.Scope: @issue.Message</li>
+                                }
+                            </ul>
+                        </div>
+                    }
                     <div id="query-import-preview">
                         <PickBreakdown Model="_previewModel" State="_previewState"
                                        ReadOnly="true" Title="Your picks · after apply" />
@@ -223,6 +235,18 @@
                 }
                 else if (_previewModel is not null && _previewState is not null)
                 {
+                    @if (_previewIssues.Count > 0)
+                    {
+                        <div class="bench-notice restore-warning" role="alert" id="query-import-issues">
+                            <strong>Preview needs review — nothing will be dropped.</strong>
+                            <ul>
+                                @foreach (var issue in _previewIssues)
+                                {
+                                    <li>@issue.Scope: @issue.Message</li>
+                                }
+                            </ul>
+                        </div>
+                    }
                     <div id="query-import-preview">
                         <PickBreakdown Model="_previewModel" State="_previewState"
                                        ReadOnly="true" Title="Your picks · after apply" />
@@ -267,6 +291,7 @@
     private bool _restoreFocus;
     private WorkbenchState? _previewState;
     private SearchModel? _previewModel;
+    private IReadOnlyList<RestoreIssue> _previewIssues = [];
     private bool _busy;
     private int _parseVersion;
 
@@ -299,6 +324,7 @@
         _placedPicker = null;
         _previewState = null;
         _previewModel = null;
+        _previewIssues = [];
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -348,6 +374,7 @@
         _result = null;
         _previewState = null;
         _previewModel = null;
+        _previewIssues = [];
         // Let the busy state paint before a cold index build blocks the WASM thread.
         await Task.Delay(1);
         try
@@ -397,7 +424,9 @@
             id => Engine.FindMod(id) is not null,
             Engine.IsKnownExclusion,
             Engine.HasClass);
+        SavedPickMigration.Migrate(preview, Engine);
         result.ApplyTo(preview);
+        _previewIssues = SavedPickMigration.Analyze(preview, Engine);
         _previewState = preview;
         _previewModel = new SearchModel(Engine, preview);
         var (simple, paste) = SearchModel.CompileForStrip(Engine, preview);
@@ -408,6 +437,7 @@
     {
         if (!CanApply || _result is null) return;
         _result.ApplyTo(State);
+        SavedPickMigration.Migrate(State, Engine);
         Reset();
         OnClose.InvokeAsync();
     }
@@ -424,6 +454,7 @@
         _placedPicker = null;
         _previewState = null;
         _previewModel = null;
+        _previewIssues = [];
     }
 
     private void SetGuideMode(bool guide)
@@ -439,6 +470,7 @@
         _placedPicker = null;
         _previewState = null;
         _previewModel = null;
+        _previewIssues = [];
     }
 
     private async Task OnGuideCandidate(int index, string key, ChangeEventArgs e)

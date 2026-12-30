@@ -777,4 +777,85 @@ public class QualityTests
         state.Global.AlsoMatchQuality.Should().BeTrue();
         state.Global.Included.Should().NotBeEmpty();
     }
+
+    [Fact]
+    public void OptimizedCompile_AndCombinedPaste_PreserveQuality()
+    {
+        var engine = new EngineService();
+        var life = new WantedMod("IncreasedLife6");
+        var strength = new WantedMod("Strength1");
+
+        var slotOff = engine.CompilePicks([life], [], false, "Crossbow");
+        var slotOn = engine.CompilePicksOptimized(
+            [life], [], false, "Crossbow", alsoMatchQuality: true);
+        slotOn.Result.Query.Should().StartWith("\": Cro\" ");
+        slotOn.Result.Query.Should().Contain("|lity:");
+        ItemMatcher.Match(slotOn.Result.Query,
+            ["Item Class: Crossbows", "Quality: +20%"], engine.Syntax).Match.Should().BeTrue();
+        ItemMatcher.Match(slotOn.Result.Query,
+            ["Item Class: Crossbows", "Rarity: Rare"], engine.Syntax).Match.Should().BeFalse();
+
+        // The optimizer cache key includes the Quality flag; toggling back
+        // must not reuse the qualified query.
+        var slotAgainOff = engine.CompilePicksOptimized([life], [], false, "Crossbow");
+        slotAgainOff.Result.Query.Should().Be(slotOff.Query);
+        slotAgainOff.Result.Query.Should().NotContain("lity:");
+
+        var simple = engine.CompilePicksOptimized(
+            [life], [], false, null, alsoMatchQuality: true);
+        simple.Result.Query.Should().Contain("|lity:");
+        ItemMatcher.Match(simple.Result.Query, ["Quality: +20%"], engine.Syntax)
+            .Match.Should().BeTrue();
+        ItemMatcher.Match(simple.Result.Query, ["Rarity: Rare"], engine.Syntax)
+            .Match.Should().BeFalse();
+
+        var slots = new (string Label, string ClassId, IReadOnlyList<WantedMod> Includes,
+            bool MatchAll, bool AlsoMatchQuality)[]
+        {
+            ("weapon", "Crossbow", [life], false, true),
+            ("offhand", "TowerShield", [strength], false, false),
+        };
+        var combineSlots = slots
+            .Select(s => (s.Label, s.ClassId, (IEnumerable<WantedMod>)s.Includes,
+                s.MatchAll, s.AlsoMatchQuality))
+            .ToList();
+        var standard = engine.Combine(combineSlots, [], allowOverflow: true, optimize: false);
+        var optimized = engine.Combine(combineSlots, [], allowOverflow: true, optimize: true);
+        optimized.Query.Should().Contain("|lity:");
+        optimized.Anchor.Should().NotContain("lity:");
+        optimized.Length.Should().BeLessThanOrEqualTo(standard.Length);
+        QueryShape.Validate(optimized.Query).Should().BeEmpty();
+        optimized.Groups.Should().Contain(g => g.Token.Contains("|lity:"));
+        optimized.Groups.Should().Contain(g => !g.Token.Contains("|lity:"));
+
+        var modelState = new WorkbenchState();
+        modelState.SetMode("advanced");
+        modelState.SetSlotClass("weapon", "Crossbow");
+        modelState.SetSlotClass("offhand", "TowerShield");
+        modelState.AddInclude("weapon", life);
+        modelState.AddInclude("offhand", strength);
+        modelState.SetAlsoMatchQuality("weapon", true);
+        var model = new SearchModel(engine, modelState);
+        model.Update(null, optimized);
+        model.QualityFor("weapon", 0).Blocks.Should().Be(1);
+        model.QualityFor("offhand", 0).Blocks.Should().Be(0);
+        model.QualityBlocks.Should().Be(1);
+        model.QualityCost.Should().Be(6);
+
+        var oracle = CrossSlotOracle.Build(engine, slots);
+        oracle.Probes.Should().Contain(p =>
+            p.Lines.Any(line => line.StartsWith("Quality:", StringComparison.Ordinal)));
+        oracle.FirstMismatch(standard.Query, optimized.Query).Should().BeNull();
+
+        var noQuality = engine.Combine(
+            combineSlots.Select(s => (s.Item1, s.Item2, s.Item3, s.Item4, false)), [],
+            allowOverflow: true, optimize: false);
+        oracle.FirstMismatch(standard.Query, noQuality.Query).Should().NotBeNull(
+            "a query that drops Quality must disagree on a quality probe");
+
+        var recovered = new QueryReconstructionService(engine)
+            .ReconstructWorkbench(optimized.Query);
+        recovered.Ok.Should().BeTrue(string.Join("; ", recovered.Diagnostics));
+        recovered.Slots.Any(s => s.AlsoMatchQuality).Should().BeTrue();
+    }
 }

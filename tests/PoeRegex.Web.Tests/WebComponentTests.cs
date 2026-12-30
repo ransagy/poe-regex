@@ -629,4 +629,61 @@ public class WebComponentTests
         cut.Find("form").Submit();
         cut.WaitForAssertion(() => cut.FindAll(".saved-pick-name").Any(e => e.TextContent == "Round trip"));
     }
+    [Fact]
+    public void Home_RestoreConflict_KeepsPicksWarnsAndSavesBackup()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var engine = new EngineService();
+        var state = new WorkbenchState();
+        state.SetMode("advanced");
+        state.SelectSlot("gloves");
+        state.SetSlotClass("gloves", "Gloves");
+        var family = ModFamilies.Group(engine.ModsForClass("Gloves"))
+            .First(f => f.Key == "PhysicalDamage");
+        state.AddInclude("gloves", engine.BestTierPick(
+            family, family.Tiers.Single(t => t.Name == "Polished"), false, "Gloves")!);
+        state.AddInclude("gloves", engine.BestTierPick(
+            family, family.Tiers.Single(t => t.Name == "Burnished"), false, "Gloves")!);
+        state.SetMatchAll("gloves", true);
+        var savedJson = System.Text.Json.JsonSerializer.Serialize(
+            WorkbenchSnapshot.Capture(state, "poe2"),
+            WebJsonContext.Default.WorkbenchSnapshot);
+        ctx.JSInterop.Setup<string?>("localStorage.getItem", "poe-regex.workbench.v2.poe2")
+            .SetResult(savedJson);
+        ctx.JSInterop.Setup<string?>("localStorage.getItem", "poe-regex.game.v1")
+            .SetResult("poe2");
+        ctx.JSInterop.Setup<string?>("localStorage.getItem", "poe-regex.intro.v1")
+            .SetResult("1");
+        var persistence = new PersistenceService(ctx.JSInterop.JSRuntime);
+        ctx.Services.AddSingleton(engine);
+        ctx.Services.AddSingleton(state);
+        ctx.Services.AddSingleton(persistence);
+        AddGames(ctx, engine, state, persistence);
+        ctx.Services.AddSingleton(new IntroState(persistence));
+        ctx.Services.AddSingleton(new PreferencesState(ctx.JSInterop.JSRuntime));
+        ctx.Services.AddSingleton(new UpdateState(ctx.JSInterop.JSRuntime));
+
+        var cut = ctx.Render<Home>();
+        cut.WaitForElement("#restore-issues");
+
+        var warning = cut.Find("#restore-issues");
+        warning.TextContent.Should().Contain("nothing was removed");
+        warning.TextContent.Should().Contain("All of cannot combine");
+        state.CriteriaFor("gloves").Included.Should().HaveCount(2,
+            "conflicting picks are preserved for review");
+        state.CriteriaFor("gloves").MatchAll.Should().BeTrue();
+
+        ctx.JSInterop.Invocations.Should().Contain(invocation =>
+            invocation.Identifier == "localStorage.setItem" &&
+            invocation.Arguments.Count == 2 &&
+            string.Equals(invocation.Arguments[0] as string,
+                "poe-regex.saved-picks.v2.poe2", StringComparison.Ordinal),
+            "the original snapshot is backed up before any repair");
+
+        cut.Find("#restore-save-backup").Click();
+        cut.WaitForAssertion(() =>
+            cut.Find("#notice-dismiss").ParentElement!.TextContent.Should().Contain("backup"));
+    }
+
 }

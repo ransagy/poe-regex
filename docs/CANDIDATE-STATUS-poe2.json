@@ -4,7 +4,7 @@
   "targetModel": "advanced-ranges-v1",
   "grammarVersion": "quoted-shortest-v1",
   "oracleVersion": "exact-term-v1",
-  "generatedAt": "2026-12-28 22:12:14Z",
+  "generatedAt": "2026-12-30 09:16:21Z",
   "matrixGenerated": "2026-12-28 22:05:30Z",
   "files": {
     "catalog": {
@@ -19,8 +19,8 @@
     },
     "table": {
       "path": "data/catalogs/poe2.fragments.json",
-      "bytes": 2449096,
-      "sha256": "befcec2d4f799ac70281852f9e3349230ff9649f5c3bcda210c68c1d23129aa4"
+      "bytes": 3596837,
+      "sha256": "b0bbfdc3f12f3b86cbfb7c6b5ffefbfb39637aa06a3d7ba8a6c0ea7f7b498009"
     }
   },
   "matrix": {
